@@ -73,6 +73,9 @@ export default function CreateCourseScreen() {
   const [price, setPrice] =
     useState("");
 
+  const [originalPrice, setOriginalPrice] =
+    useState("");
+
   const [capacity, setCapacity] =
     useState("10");
 
@@ -149,6 +152,14 @@ export default function CreateCourseScreen() {
     const priceCents =
       eurosToCents(price);
 
+    const trimmedOriginalPrice =
+      originalPrice.trim();
+
+    const originalPriceCents =
+      trimmedOriginalPrice === ""
+        ? null
+        : eurosToCents(trimmedOriginalPrice);
+
     const duration =
       Number(durationMinutes);
 
@@ -192,6 +203,26 @@ export default function CreateCourseScreen() {
     if (priceCents === null) {
       setError(
         "Le prix est invalide.",
+      );
+      return;
+    }
+
+    if (
+      trimmedOriginalPrice !== "" &&
+      originalPriceCents === null
+    ) {
+      setError(
+        "Le prix initial est invalide.",
+      );
+      return;
+    }
+
+    if (
+      originalPriceCents !== null &&
+      originalPriceCents <= priceCents
+    ) {
+      setError(
+        "Le prix initial doit être strictement supérieur au prix réduit.",
       );
       return;
     }
@@ -249,6 +280,8 @@ export default function CreateCourseScreen() {
               duration,
 
             priceCents,
+
+            originalPriceCents,
 
             capacity:
               courseCapacity,
@@ -517,13 +550,32 @@ export default function CreateCourseScreen() {
               marginBottom: 8,
             }}
           >
-            Prix en euros
+            Prix réduit en euros
           </Text>
 
           <TextInput
             value={price}
             onChangeText={setPrice}
             placeholder="19,00"
+            keyboardType="decimal-pad"
+            className="rounded-xl border border-neutral-300 px-4 py-4"
+          />
+        </View>
+
+        <View className="mt-5">
+          <Text
+            style={{
+              fontWeight: "600",
+              marginBottom: 8,
+            }}
+          >
+            Prix initial en euros (optionnel)
+          </Text>
+
+          <TextInput
+            value={originalPrice}
+            onChangeText={setOriginalPrice}
+            placeholder="29,00"
             keyboardType="decimal-pad"
             className="rounded-xl border border-neutral-300 px-4 py-4"
           />

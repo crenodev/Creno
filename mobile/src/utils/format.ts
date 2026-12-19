@@ -7,6 +7,24 @@ export function formatPrice(
   }).format(priceCents / 100);
 }
 
+export function getDiscountPercent(
+  priceCents: number,
+  originalPriceCents: number | null | undefined,
+): number | null {
+  if (
+    originalPriceCents === null ||
+    originalPriceCents === undefined ||
+    originalPriceCents <= priceCents ||
+    originalPriceCents <= 0
+  ) {
+    return null;
+  }
+
+  return Math.round(
+    ((originalPriceCents - priceCents) / originalPriceCents) * 100,
+  );
+}
+
 export function formatCourseDate(
   value: string,
 ): string {

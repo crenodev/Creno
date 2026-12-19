@@ -42,6 +42,7 @@ export async function createCourse(
       startAt,
       durationMinutes,
       priceCents,
+      originalPriceCents,
       capacity,
       status,
     } = validation.data;
@@ -68,6 +69,7 @@ export async function createCourse(
         startAt: new Date(startAt),
         durationMinutes,
         priceCents,
+        originalPriceCents: originalPriceCents ?? null,
         capacity,
         status: status ?? "DRAFT",
       },
@@ -361,6 +363,23 @@ export async function updateCourse(
     if (!existingCourse) {
       return response.status(404).json({
         message: "Cours introuvable.",
+      });
+    }
+
+    const nextPriceCents =
+      validation.data.priceCents ?? existingCourse.priceCents;
+    const nextOriginalPriceCents =
+      validation.data.originalPriceCents !== undefined
+        ? validation.data.originalPriceCents
+        : existingCourse.originalPriceCents;
+
+    if (
+      nextOriginalPriceCents !== null &&
+      nextOriginalPriceCents <= nextPriceCents
+    ) {
+      return response.status(400).json({
+        message:
+          "Le prix initial doit être strictement supérieur au prix réduit.",
       });
     }
 

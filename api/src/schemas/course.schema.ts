@@ -41,6 +41,13 @@ const editableCourseFields = z.object({
     .int("Le prix doit être exprimé en centimes.")
     .min(0, "Le prix ne peut pas être négatif."),
 
+  originalPriceCents: z
+    .number()
+    .int("Le prix initial doit être exprimé en centimes.")
+    .min(1, "Le prix initial doit être supérieur à 0.")
+    .nullable()
+    .optional(),
+
   capacity: z
     .number()
     .int("La capacité doit être un nombre entier.")
@@ -52,11 +59,23 @@ const editableCourseFields = z.object({
     .optional(),
 });
 
-export const createCourseSchema = editableCourseFields.extend({
-  studioId: z
-    .string()
-    .uuid("L'identifiant du studio est invalide."),
-});
+export const createCourseSchema = editableCourseFields
+  .extend({
+    studioId: z
+      .string()
+      .uuid("L'identifiant du studio est invalide."),
+  })
+  .refine(
+    (data) =>
+      data.originalPriceCents === undefined ||
+      data.originalPriceCents === null ||
+      data.originalPriceCents > data.priceCents,
+    {
+      message:
+        "Le prix initial doit être strictement supérieur au prix réduit.",
+      path: ["originalPriceCents"],
+    },
+  );
 
 export const updateCourseSchema = editableCourseFields
   .partial()
@@ -64,5 +83,17 @@ export const updateCourseSchema = editableCourseFields
     (data) => Object.keys(data).length > 0,
     {
       message: "Au moins un champ doit être fourni.",
+    },
+  )
+  .refine(
+    (data) =>
+      data.originalPriceCents === undefined ||
+      data.originalPriceCents === null ||
+      data.priceCents === undefined ||
+      data.originalPriceCents > data.priceCents,
+    {
+      message:
+        "Le prix initial doit être strictement supérieur au prix réduit.",
+      path: ["originalPriceCents"],
     },
   );

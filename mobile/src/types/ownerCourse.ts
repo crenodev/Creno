@@ -12,6 +12,7 @@ export type OwnerCourse = {
   startAt: string;
   durationMinutes: number;
   priceCents: number;
+  originalPriceCents: number | null;
   capacity: number;
   status: OwnerCourseStatus;
   createdAt: string;

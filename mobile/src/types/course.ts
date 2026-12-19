@@ -13,6 +13,7 @@ export type PublicCourse = {
   startAt: string;
   durationMinutes: number;
   priceCents: number;
+  originalPriceCents: number | null;
   capacity: number;
   availablePlaces: number;
   status: "PUBLISHED";
