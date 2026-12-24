@@ -97,3 +97,63 @@ export const updateCourseSchema = editableCourseFields
       path: ["originalPriceCents"],
     },
   );
+
+const optionalTrimmedString = z
+  .string()
+  .trim()
+  .transform((value) => (value === "" ? undefined : value))
+  .optional();
+
+const optionalPriceCents = z.preprocess(
+  (value) => (value === "" || value === undefined ? undefined : Number(value)),
+  z
+    .number()
+    .int("Le prix doit être exprimé en centimes.")
+    .min(0, "Le prix ne peut pas être négatif.")
+    .optional(),
+);
+
+const optionalDateString = z
+  .string()
+  .trim()
+  .transform((value) => (value === "" ? undefined : value))
+  .refine(
+    (value) => value === undefined || !Number.isNaN(Date.parse(value)),
+    "La date est invalide.",
+  )
+  .optional();
+
+export const publicCoursesQuerySchema = z
+  .object({
+    q: optionalTrimmedString,
+    discipline: optionalTrimmedString,
+    city: optionalTrimmedString,
+    minPriceCents: optionalPriceCents,
+    maxPriceCents: optionalPriceCents,
+    dateFrom: optionalDateString,
+    dateTo: optionalDateString,
+    sort: z
+      .enum(["date_asc", "price_asc", "price_desc"])
+      .optional()
+      .default("date_asc"),
+  })
+  .refine(
+    (data) =>
+      data.minPriceCents === undefined ||
+      data.maxPriceCents === undefined ||
+      data.minPriceCents <= data.maxPriceCents,
+    {
+      message: "Le prix minimum ne peut pas dépasser le prix maximum.",
+      path: ["minPriceCents"],
+    },
+  )
+  .refine(
+    (data) =>
+      data.dateFrom === undefined ||
+      data.dateTo === undefined ||
+      new Date(data.dateFrom).getTime() <= new Date(data.dateTo).getTime(),
+    {
+      message: "La date de début doit être antérieure à la date de fin.",
+      path: ["dateFrom"],
+    },
+  );

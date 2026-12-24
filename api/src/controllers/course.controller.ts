@@ -6,6 +6,7 @@ import type {
 import { prisma } from "../lib/prisma.js";
 import {
   createCourseSchema,
+  publicCoursesQuerySchema,
   updateCourseSchema,
 } from "../schemas/course.schema.js";
 
@@ -152,69 +153,141 @@ export async function getMyCourses(
 }
 
 export async function getPublicCourses(
-  _request: Request,
+  request: Request,
   response: Response,
 ) {
   try {
-    const courses =
-      await prisma.course.findMany({
-        where: {
-          status: "PUBLISHED",
+    const validation = publicCoursesQuerySchema.safeParse(
+      request.query,
+    );
 
-          startAt: {
-            gte: new Date(),
+    if (!validation.success) {
+      return response.status(400).json({
+        message: "Les filtres de recherche sont invalides.",
+        errors: validation.error.issues.map((issue) => ({
+          field: issue.path.join("."),
+          message: issue.message,
+        })),
+      });
+    }
+
+    const {
+      q,
+      discipline,
+      city,
+      minPriceCents,
+      maxPriceCents,
+      dateFrom,
+      dateTo,
+      sort,
+    } = validation.data;
+
+    const now = new Date();
+    const minDate =
+      dateFrom && new Date(dateFrom).getTime() > now.getTime()
+        ? new Date(dateFrom)
+        : now;
+
+    const orderBy =
+      sort === "price_asc"
+        ? { priceCents: "asc" as const }
+        : sort === "price_desc"
+          ? { priceCents: "desc" as const }
+          : { startAt: "asc" as const };
+
+    const courses = await prisma.course.findMany({
+      where: {
+        status: "PUBLISHED",
+
+        startAt: {
+          gte: minDate,
+          ...(dateTo ? { lte: new Date(dateTo) } : {}),
+        },
+
+        ...(discipline
+          ? {
+              discipline: {
+                contains: discipline,
+              },
+            }
+          : {}),
+
+        ...(city
+          ? {
+              studio: {
+                is: {
+                  city: {
+                    contains: city,
+                  },
+                },
+              },
+            }
+          : {}),
+
+        ...(minPriceCents !== undefined || maxPriceCents !== undefined
+          ? {
+              priceCents: {
+                ...(minPriceCents !== undefined ? { gte: minPriceCents } : {}),
+                ...(maxPriceCents !== undefined ? { lte: maxPriceCents } : {}),
+              },
+            }
+          : {}),
+
+        ...(q
+          ? {
+              OR: [
+                { title: { contains: q } },
+                { discipline: { contains: q } },
+                {
+                  studio: {
+                    is: {
+                      name: { contains: q },
+                    },
+                  },
+                },
+              ],
+            }
+          : {}),
+      },
+
+      include: {
+        studio: {
+          select: {
+            id: true,
+            name: true,
+            city: true,
           },
         },
 
-        include: {
-          studio: {
-            select: {
-              id: true,
-              name: true,
-              city: true,
-            },
-          },
-
-          _count: {
-            select: {
-              reservations: {
-                where: {
-                  status: {
-                    in: [
-                      "PENDING",
-                      "PAID",
-                    ],
-                  },
+        _count: {
+          select: {
+            reservations: {
+              where: {
+                status: {
+                  in: ["PENDING", "PAID"],
                 },
               },
             },
           },
         },
+      },
 
-        orderBy: {
-          startAt: "asc",
-        },
-      });
+      orderBy,
+    });
 
-    const coursesWithAvailability =
-      courses.map(
-        ({
-          _count,
-          ...course
-        }) => ({
-          ...course,
+    const coursesWithAvailability = courses.map(
+      ({ _count, ...course }) => ({
+        ...course,
 
-          availablePlaces: Math.max(
-            course.capacity -
-              _count.reservations,
-            0,
-          ),
-        }),
-      );
+        availablePlaces: Math.max(
+          course.capacity - _count.reservations,
+          0,
+        ),
+      }),
+    );
 
     return response.status(200).json({
-      courses:
-        coursesWithAvailability,
+      courses: coursesWithAvailability,
     });
   } catch (error) {
     console.error(
@@ -223,8 +296,7 @@ export async function getPublicCourses(
     );
 
     return response.status(500).json({
-      message:
-        "Une erreur interne est survenue.",
+      message: "Une erreur interne est survenue.",
     });
   }
 }
