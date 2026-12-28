@@ -52,6 +52,7 @@ model Studio {
   postalCode  String
   city        String
   phone       String?
+  disciplines Json?
 
   owner   User     @relation(fields: [ownerId], references: [id], onDelete: Restrict)
   courses Course[]

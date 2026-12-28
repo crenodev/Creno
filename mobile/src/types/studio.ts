@@ -1,3 +1,12 @@
+export const COURSE_DISCIPLINES = [
+  "Pilates",
+  "Pilates reformer",
+  "Workout reformer",
+  "Lagree",
+] as const;
+
+export type CourseDiscipline = (typeof COURSE_DISCIPLINES)[number];
+
 export type OwnerStudio = {
   id: string;
   ownerId: string;
@@ -7,6 +16,7 @@ export type OwnerStudio = {
   postalCode: string;
   city: string;
   phone: string | null;
+  disciplines: CourseDiscipline[];
   createdAt: string;
   updatedAt: string;
 
