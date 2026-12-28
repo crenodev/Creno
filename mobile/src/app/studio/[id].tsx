@@ -3,10 +3,7 @@ import {
   useLocalSearchParams,
 } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import {
-  useEffect,
-  useState,
-} from "react";
+import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -22,65 +19,35 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useAuth } from "../../contexts/AuthContext";
 import { apiFetch } from "../../services/api";
-import type {
-  MyStudiosResponse,
-  StudioMutationResponse,
+import {
+  COURSE_DISCIPLINES,
+  type CourseDiscipline,
+  type MyStudiosResponse,
+  type StudioMutationResponse,
 } from "../../types/studio";
 
 export default function EditStudioScreen() {
-  const insets =
-    useSafeAreaInsets();
+  const insets = useSafeAreaInsets();
+  const params = useLocalSearchParams<{ id: string }>();
+  const { token, user } = useAuth();
 
-  const params =
-    useLocalSearchParams<{
-      id: string;
-    }>();
-
-  const {
-    token,
-    user,
-  } = useAuth();
-
-  const [name, setName] =
-    useState("");
-
-  const [
-    description,
-    setDescription,
-  ] = useState("");
-
-  const [address, setAddress] =
-    useState("");
-
-  const [
-    postalCode,
-    setPostalCode,
-  ] = useState("");
-
-  const [city, setCity] =
-    useState("");
-
-  const [phone, setPhone] =
-    useState("");
-
-  const [loading, setLoading] =
-    useState(true);
-
-  const [saving, setSaving] =
-    useState(false);
-
-  const [error, setError] =
-    useState<string | null>(null);
+  const [name, setName] = useState("");
+  const [description, setDescription] = useState("");
+  const [address, setAddress] = useState("");
+  const [postalCode, setPostalCode] = useState("");
+  const [city, setCity] = useState("");
+  const [phone, setPhone] = useState("");
+  const [selectedDisciplines, setSelectedDisciplines] = useState<
+    CourseDiscipline[]
+  >([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     async function loadStudio() {
-      if (
-        !token ||
-        user?.role !== "OWNER"
-      ) {
-        setError(
-          "Accès réservé aux propriétaires.",
-        );
+      if (!token || user?.role !== "OWNER") {
+        setError("Accès réservé aux propriétaires.");
         setLoading(false);
         return;
       }
@@ -88,54 +55,39 @@ export default function EditStudioScreen() {
       const id = params.id;
 
       if (typeof id !== "string") {
-        setError(
-          "Identifiant de studio invalide.",
-        );
+        setError("Identifiant de studio invalide.");
         setLoading(false);
         return;
       }
 
       try {
-        const data =
-          await apiFetch<MyStudiosResponse>(
-            "/studios/mine",
-            {
-              token,
-            },
-          );
+        const data = await apiFetch<MyStudiosResponse>(
+          "/studios/mine",
+          { token },
+        );
 
-        const studio =
-          data.studios.find(
-            (item) =>
-              item.id === id,
-          );
+        const studio = data.studios.find((item) => item.id === id);
 
         if (!studio) {
-          setError(
-            "Studio introuvable.",
-          );
+          setError("Studio introuvable.");
           return;
         }
 
         setName(studio.name);
-
-        setDescription(
-          studio.description ?? "",
-        );
-
-        setAddress(
-          studio.address,
-        );
-
-        setPostalCode(
-          studio.postalCode,
-        );
-
+        setDescription(studio.description ?? "");
+        setAddress(studio.address);
+        setPostalCode(studio.postalCode);
         setCity(studio.city);
+        setPhone(studio.phone ?? "");
 
-        setPhone(
-          studio.phone ?? "",
-        );
+        const validDisciplines = Array.isArray(studio.disciplines)
+          ? studio.disciplines.filter(
+              (item): item is CourseDiscipline =>
+                (COURSE_DISCIPLINES as readonly string[]).includes(item),
+            )
+          : [];
+
+        setSelectedDisciplines(validDisciplines);
       } catch (err) {
         setError(
           err instanceof Error
@@ -148,19 +100,25 @@ export default function EditStudioScreen() {
     }
 
     loadStudio();
-  }, [
-    params.id,
-    token,
-    user?.role,
-  ]);
+  }, [params.id, token, user?.role]);
+
+  function toggleDiscipline(item: CourseDiscipline) {
+    setSelectedDisciplines((prev) =>
+      prev.includes(item)
+        ? prev.filter((value) => value !== item)
+        : [...prev, item],
+    );
+  }
 
   async function handleSave() {
     const id = params.id;
 
-    if (
-      typeof id !== "string" ||
-      !token
-    ) {
+    if (typeof id !== "string" || !token) {
+      return;
+    }
+
+    if (selectedDisciplines.length === 0) {
+      setError("Sélectionne au moins une discipline.");
       return;
     }
 
@@ -168,31 +126,19 @@ export default function EditStudioScreen() {
       setSaving(true);
       setError(null);
 
-      await apiFetch<StudioMutationResponse>(
-        `/studios/${id}`,
-        {
-          method: "PATCH",
-          token,
-
-          body: JSON.stringify({
-            name: name.trim(),
-
-            description:
-              description.trim(),
-
-            address:
-              address.trim(),
-
-            postalCode:
-              postalCode.trim(),
-
-            city: city.trim(),
-
-            phone:
-              phone.trim(),
-          }),
-        },
-      );
+      await apiFetch<StudioMutationResponse>(`/studios/${id}`, {
+        method: "PATCH",
+        token,
+        body: JSON.stringify({
+          name: name.trim(),
+          description: description.trim(),
+          address: address.trim(),
+          postalCode: postalCode.trim(),
+          city: city.trim(),
+          phone: phone.trim(),
+          disciplines: selectedDisciplines,
+        }),
+      });
 
       Alert.alert(
         "Studio modifié",
@@ -212,9 +158,7 @@ export default function EditStudioScreen() {
   if (loading) {
     return (
       <View className="flex-1 items-center justify-center bg-white">
-        <ActivityIndicator
-          size="large"
-        />
+        <ActivityIndicator size="large" />
       </View>
     );
   }
@@ -222,21 +166,15 @@ export default function EditStudioScreen() {
   return (
     <KeyboardAvoidingView
       className="flex-1 bg-white"
-      behavior={
-        Platform.OS === "ios"
-          ? "padding"
-          : undefined
-      }
+      behavior={Platform.OS === "ios" ? "padding" : undefined}
     >
       <StatusBar style="dark" />
 
       <ScrollView
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{
-          paddingTop:
-            insets.top + 20,
-          paddingBottom:
-            insets.bottom + 30,
+          paddingTop: insets.top + 20,
+          paddingBottom: insets.bottom + 30,
           paddingHorizontal: 24,
         }}
       >
@@ -245,18 +183,10 @@ export default function EditStudioScreen() {
           onPress={() =>
             router.canGoBack()
               ? router.back()
-              : router.replace(
-                  "/studio-dashboard",
-                )
+              : router.replace("/studio-dashboard")
           }
         >
-          <Text
-            style={{
-              fontWeight: "600",
-            }}
-          >
-            ← Retour
-          </Text>
+          <Text style={{ fontWeight: "600" }}>← Retour</Text>
         </TouchableOpacity>
 
         <Text
@@ -271,23 +201,12 @@ export default function EditStudioScreen() {
 
         {error ? (
           <View className="mt-5 rounded-xl bg-neutral-100 p-4">
-            <Text
-              style={{
-                color: "#B91C1C",
-              }}
-            >
-              {error}
-            </Text>
+            <Text style={{ color: "#B91C1C" }}>{error}</Text>
           </View>
         ) : null}
 
         <View className="mt-8">
-          <Text
-            style={{
-              fontWeight: "600",
-              marginBottom: 8,
-            }}
-          >
+          <Text style={{ fontWeight: "600", marginBottom: 8 }}>
             Nom
           </Text>
 
@@ -299,20 +218,67 @@ export default function EditStudioScreen() {
         </View>
 
         <View className="mt-5">
-          <Text
-            style={{
-              fontWeight: "600",
-              marginBottom: 8,
-            }}
-          >
+          <Text style={{ fontWeight: "600", marginBottom: 8 }}>
+            Disciplines proposées *
+          </Text>
+
+          <View className="gap-2">
+            {COURSE_DISCIPLINES.map((item) => {
+              const isSelected = selectedDisciplines.includes(item);
+
+              return (
+                <TouchableOpacity
+                  key={item}
+                  onPress={() => toggleDiscipline(item)}
+                  className={
+                    isSelected
+                      ? "flex-row items-center rounded-xl border border-black bg-neutral-100 px-4 py-3.5"
+                      : "flex-row items-center rounded-xl border border-neutral-300 bg-white px-4 py-3.5"
+                  }
+                >
+                  <View
+                    className={
+                      isSelected
+                        ? "mr-3 h-5 w-5 items-center justify-center rounded border border-black bg-creno-lime"
+                        : "mr-3 h-5 w-5 rounded border border-neutral-400 bg-white"
+                    }
+                  >
+                    {isSelected ? (
+                      <Text
+                        style={{
+                          color: "#111111",
+                          fontSize: 12,
+                          fontWeight: "800",
+                        }}
+                      >
+                        ✓
+                      </Text>
+                    ) : null}
+                  </View>
+
+                  <Text
+                    style={{
+                      color: "#111111",
+                      fontSize: 15,
+                      fontWeight: isSelected ? "700" : "500",
+                    }}
+                  >
+                    {item}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        </View>
+
+        <View className="mt-5">
+          <Text style={{ fontWeight: "600", marginBottom: 8 }}>
             Description
           </Text>
 
           <TextInput
             value={description}
-            onChangeText={
-              setDescription
-            }
+            onChangeText={setDescription}
             multiline
             className="min-h-24 rounded-xl border border-neutral-300 px-4 py-4"
             textAlignVertical="top"
@@ -320,12 +286,7 @@ export default function EditStudioScreen() {
         </View>
 
         <View className="mt-5">
-          <Text
-            style={{
-              fontWeight: "600",
-              marginBottom: 8,
-            }}
-          >
+          <Text style={{ fontWeight: "600", marginBottom: 8 }}>
             Adresse
           </Text>
 
@@ -337,31 +298,19 @@ export default function EditStudioScreen() {
         </View>
 
         <View className="mt-5">
-          <Text
-            style={{
-              fontWeight: "600",
-              marginBottom: 8,
-            }}
-          >
+          <Text style={{ fontWeight: "600", marginBottom: 8 }}>
             Code postal
           </Text>
 
           <TextInput
             value={postalCode}
-            onChangeText={
-              setPostalCode
-            }
+            onChangeText={setPostalCode}
             className="rounded-xl border border-neutral-300 px-4 py-4"
           />
         </View>
 
         <View className="mt-5">
-          <Text
-            style={{
-              fontWeight: "600",
-              marginBottom: 8,
-            }}
-          >
+          <Text style={{ fontWeight: "600", marginBottom: 8 }}>
             Ville
           </Text>
 
@@ -373,12 +322,7 @@ export default function EditStudioScreen() {
         </View>
 
         <View className="mt-5">
-          <Text
-            style={{
-              fontWeight: "600",
-              marginBottom: 8,
-            }}
-          >
+          <Text style={{ fontWeight: "600", marginBottom: 8 }}>
             Téléphone
           </Text>
 
