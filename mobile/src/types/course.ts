@@ -23,8 +23,16 @@ export type PublicCourse = {
   studio: StudioSummary;
 };
 
+export type CoursesMeta = {
+  minPriceCents: number | null;
+  maxPriceCents: number | null;
+  minStartAt: string | null;
+  maxStartAt: string | null;
+};
+
 export type CoursesResponse = {
   courses: PublicCourse[];
+  meta: CoursesMeta;
 };
 
 export type CourseDetailStudio = {
@@ -36,10 +44,7 @@ export type CourseDetailStudio = {
   city: string;
 };
 
-export type CourseDetail = Omit<
-  PublicCourse,
-  "studio"
-> & {
+export type CourseDetail = Omit<PublicCourse, "studio"> & {
   studio: CourseDetailStudio;
 };
 
