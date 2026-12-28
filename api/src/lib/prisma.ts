@@ -1,5 +1,4 @@
 import { PrismaMariaDb } from "@prisma/adapter-mariadb";
-
 import { PrismaClient } from "../generated/prisma/client.js";
 
 const databaseUrl = process.env.DATABASE_URL;
@@ -10,6 +9,9 @@ if (!databaseUrl) {
 
 const url = new URL(databaseUrl);
 
+const sslEnabled =
+  url.searchParams.get("sslaccept") === "strict";
+
 const adapter = new PrismaMariaDb({
   host: url.hostname,
   port: Number(url.port || 3306),
@@ -17,6 +19,8 @@ const adapter = new PrismaMariaDb({
   password: decodeURIComponent(url.password),
   database: decodeURIComponent(url.pathname.slice(1)),
   connectionLimit: 5,
+  connectTimeout: 5000,
+  ...(sslEnabled ? { ssl: true } : {}),
 });
 
 export const prisma = new PrismaClient({
