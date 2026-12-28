@@ -1,5 +1,12 @@
 import { z } from "zod";
 
+export const COURSE_DISCIPLINES = [
+  "Pilates",
+  "Pilates reformer",
+  "Workout reformer",
+  "Lagree",
+] as const;
+
 const editableCourseFields = z.object({
   title: z
     .string()
@@ -104,8 +111,25 @@ const optionalTrimmedString = z
   .transform((value) => (value === "" ? undefined : value))
   .optional();
 
+const optionalDisciplines = z.preprocess((value: unknown) => {
+  if (value === undefined || value === "") {
+    return undefined;
+  }
+
+  const rawList = Array.isArray(value)
+    ? value.map(String)
+    : String(value).split(",");
+
+  const cleaned = rawList
+    .map((item) => item.trim())
+    .filter((item) => item.length > 0);
+
+  return cleaned.length > 0 ? cleaned : undefined;
+}, z.array(z.string()).optional());
+
 const optionalPriceCents = z.preprocess(
-  (value) => (value === "" || value === undefined ? undefined : Number(value)),
+  (value: unknown) =>
+    value === "" || value === undefined ? undefined : Number(value),
   z
     .number()
     .int("Le prix doit être exprimé en centimes.")
@@ -127,6 +151,7 @@ export const publicCoursesQuerySchema = z
   .object({
     q: optionalTrimmedString,
     discipline: optionalTrimmedString,
+    disciplines: optionalDisciplines,
     city: optionalTrimmedString,
     minPriceCents: optionalPriceCents,
     maxPriceCents: optionalPriceCents,

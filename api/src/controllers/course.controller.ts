@@ -174,6 +174,7 @@ export async function getPublicCourses(
     const {
       q,
       discipline,
+      disciplines,
       city,
       minPriceCents,
       maxPriceCents,
@@ -195,85 +196,114 @@ export async function getPublicCourses(
           ? { priceCents: "desc" as const }
           : { startAt: "asc" as const };
 
-    const courses = await prisma.course.findMany({
-      where: {
-        status: "PUBLISHED",
-
-        startAt: {
-          gte: minDate,
-          ...(dateTo ? { lte: new Date(dateTo) } : {}),
+    const [bounds, courses] = await Promise.all([
+      prisma.course.aggregate({
+        where: {
+          status: "PUBLISHED",
+          startAt: {
+            gte: now,
+          },
         },
+        _min: {
+          priceCents: true,
+          startAt: true,
+        },
+        _max: {
+          priceCents: true,
+          startAt: true,
+        },
+      }),
 
-        ...(discipline
-          ? {
-              discipline: {
-                contains: discipline,
-              },
-            }
-          : {}),
+      prisma.course.findMany({
+        where: {
+          status: "PUBLISHED",
 
-        ...(city
-          ? {
-              studio: {
-                is: {
-                  city: {
-                    contains: city,
-                  },
+          startAt: {
+            gte: minDate,
+            ...(dateTo ? { lte: new Date(dateTo) } : {}),
+          },
+
+          ...(disciplines && disciplines.length > 0
+            ? {
+                discipline: {
+                  in: disciplines,
                 },
-              },
-            }
-          : {}),
+              }
+            : discipline
+              ? {
+                  discipline: {
+                    contains: discipline,
+                  },
+                }
+              : {}),
 
-        ...(minPriceCents !== undefined || maxPriceCents !== undefined
-          ? {
-              priceCents: {
-                ...(minPriceCents !== undefined ? { gte: minPriceCents } : {}),
-                ...(maxPriceCents !== undefined ? { lte: maxPriceCents } : {}),
-              },
-            }
-          : {}),
-
-        ...(q
-          ? {
-              OR: [
-                { title: { contains: q } },
-                { discipline: { contains: q } },
-                {
-                  studio: {
-                    is: {
-                      name: { contains: q },
+          ...(city
+            ? {
+                studio: {
+                  is: {
+                    city: {
+                      contains: city,
                     },
                   },
                 },
-              ],
-            }
-          : {}),
-      },
+              }
+            : {}),
 
-      include: {
-        studio: {
-          select: {
-            id: true,
-            name: true,
-            city: true,
-          },
+          ...(minPriceCents !== undefined || maxPriceCents !== undefined
+            ? {
+                priceCents: {
+                  ...(minPriceCents !== undefined
+                    ? { gte: minPriceCents }
+                    : {}),
+                  ...(maxPriceCents !== undefined
+                    ? { lte: maxPriceCents }
+                    : {}),
+                },
+              }
+            : {}),
+
+          ...(q
+            ? {
+                OR: [
+                  { title: { contains: q } },
+                  { discipline: { contains: q } },
+                  {
+                    studio: {
+                      is: {
+                        name: { contains: q },
+                      },
+                    },
+                  },
+                ],
+              }
+            : {}),
         },
 
-        _count: {
-          select: {
-            reservations: {
-              where: {
-                status: {
-                  in: ["PENDING", "PAID"],
+        include: {
+          studio: {
+            select: {
+              id: true,
+              name: true,
+              city: true,
+            },
+          },
+
+          _count: {
+            select: {
+              reservations: {
+                where: {
+                  status: {
+                    in: ["PENDING", "PAID"],
+                  },
                 },
               },
             },
           },
         },
-      },
 
-      orderBy,
-    });
+        orderBy,
+      }),
+    ]);
 
     const coursesWithAvailability = courses.map(
       ({ _count, ...course }) => ({
@@ -288,6 +318,16 @@ export async function getPublicCourses(
 
     return response.status(200).json({
       courses: coursesWithAvailability,
+      meta: {
+        minPriceCents: bounds._min.priceCents ?? null,
+        maxPriceCents: bounds._max.priceCents ?? null,
+        minStartAt: bounds._min.startAt
+          ? bounds._min.startAt.toISOString()
+          : null,
+        maxStartAt: bounds._max.startAt
+          ? bounds._max.startAt.toISOString()
+          : null,
+      },
     });
   } catch (error) {
     console.error(
