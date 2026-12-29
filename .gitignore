@@ -24,3 +24,7 @@ api/src/generated/
 
 # VS Code settings
 .vscode/
+
+# Instructions locales
+AGENTS.md
+AGENT.md
