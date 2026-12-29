@@ -52,6 +52,7 @@ model Studio {
   postalCode  String
   city        String
   phone       String?
+  disciplines Json?
 
   owner   User     @relation(fields: [ownerId], references: [id], onDelete: Restrict)
   courses Course[]
@@ -74,8 +75,9 @@ model Course {
   startAt         DateTime
   durationMinutes Int
 
-  priceCents Int
-  capacity   Int
+  priceCents         Int
+  originalPriceCents Int?
+  capacity           Int
 
   status CourseStatus @default(DRAFT)
 

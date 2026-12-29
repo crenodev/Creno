@@ -16,53 +16,39 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useAuth } from "../../contexts/AuthContext";
 import { apiFetch } from "../../services/api";
-import type { StudioMutationResponse } from "../../types/studio";
+import {
+  COURSE_DISCIPLINES,
+  type CourseDiscipline,
+  type StudioMutationResponse,
+} from "../../types/studio";
 
 export default function CreateStudioScreen() {
-  const insets =
-    useSafeAreaInsets();
+  const insets = useSafeAreaInsets();
+  const { token, user } = useAuth();
 
-  const {
-    token,
-    user,
-  } = useAuth();
+  const [name, setName] = useState("");
+  const [description, setDescription] = useState("");
+  const [address, setAddress] = useState("");
+  const [postalCode, setPostalCode] = useState("");
+  const [city, setCity] = useState("");
+  const [phone, setPhone] = useState("");
+  const [selectedDisciplines, setSelectedDisciplines] = useState<
+    CourseDiscipline[]
+  >([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  const [name, setName] =
-    useState("");
-
-  const [
-    description,
-    setDescription,
-  ] = useState("");
-
-  const [address, setAddress] =
-    useState("");
-
-  const [
-    postalCode,
-    setPostalCode,
-  ] = useState("");
-
-  const [city, setCity] =
-    useState("");
-
-  const [phone, setPhone] =
-    useState("");
-
-  const [loading, setLoading] =
-    useState(false);
-
-  const [error, setError] =
-    useState<string | null>(null);
+  function toggleDiscipline(item: CourseDiscipline) {
+    setSelectedDisciplines((prev) =>
+      prev.includes(item)
+        ? prev.filter((value) => value !== item)
+        : [...prev, item],
+    );
+  }
 
   async function handleSubmit() {
-    if (
-      !token ||
-      user?.role !== "OWNER"
-    ) {
-      setError(
-        "Accès réservé aux propriétaires.",
-      );
+    if (!token || user?.role !== "OWNER") {
+      setError("Accès réservé aux propriétaires.");
       return;
     }
 
@@ -78,37 +64,28 @@ export default function CreateStudioScreen() {
       return;
     }
 
+    if (selectedDisciplines.length === 0) {
+      setError("Sélectionne au moins une discipline.");
+      return;
+    }
+
     try {
       setLoading(true);
       setError(null);
 
-      await apiFetch<StudioMutationResponse>(
-        "/studios",
-        {
-          method: "POST",
-          token,
-
-          body: JSON.stringify({
-            name: name.trim(),
-
-            description:
-              description.trim() ||
-              undefined,
-
-            address:
-              address.trim(),
-
-            postalCode:
-              postalCode.trim(),
-
-            city: city.trim(),
-
-            phone:
-              phone.trim() ||
-              undefined,
-          }),
-        },
-      );
+      await apiFetch<StudioMutationResponse>("/studios", {
+        method: "POST",
+        token,
+        body: JSON.stringify({
+          name: name.trim(),
+          description: description.trim() || undefined,
+          address: address.trim(),
+          postalCode: postalCode.trim(),
+          city: city.trim(),
+          phone: phone.trim() || undefined,
+          disciplines: selectedDisciplines,
+        }),
+      });
 
       Alert.alert(
         "Studio créé",
@@ -116,10 +93,7 @@ export default function CreateStudioScreen() {
         [
           {
             text: "Continuer",
-            onPress: () =>
-              router.replace(
-                "/studio-dashboard",
-              ),
+            onPress: () => router.replace("/studio-dashboard"),
           },
         ],
       );
@@ -137,21 +111,15 @@ export default function CreateStudioScreen() {
   return (
     <KeyboardAvoidingView
       className="flex-1 bg-white"
-      behavior={
-        Platform.OS === "ios"
-          ? "padding"
-          : undefined
-      }
+      behavior={Platform.OS === "ios" ? "padding" : undefined}
     >
       <StatusBar style="dark" />
 
       <ScrollView
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{
-          paddingTop:
-            insets.top + 20,
-          paddingBottom:
-            insets.bottom + 30,
+          paddingTop: insets.top + 20,
+          paddingBottom: insets.bottom + 30,
           paddingHorizontal: 24,
         }}
       >
@@ -160,17 +128,10 @@ export default function CreateStudioScreen() {
           onPress={() =>
             router.canGoBack()
               ? router.back()
-              : router.replace(
-                  "/studio-dashboard",
-                )
+              : router.replace("/studio-dashboard")
           }
         >
-          <Text
-            style={{
-              color: "#111111",
-              fontWeight: "600",
-            }}
-          >
+          <Text style={{ color: "#111111", fontWeight: "600" }}>
             ← Retour
           </Text>
         </TouchableOpacity>
@@ -186,12 +147,7 @@ export default function CreateStudioScreen() {
         </Text>
 
         <View className="mt-8">
-          <Text
-            style={{
-              fontWeight: "600",
-              marginBottom: 8,
-            }}
-          >
+          <Text style={{ fontWeight: "600", marginBottom: 8 }}>
             Nom *
           </Text>
 
@@ -204,20 +160,67 @@ export default function CreateStudioScreen() {
         </View>
 
         <View className="mt-5">
-          <Text
-            style={{
-              fontWeight: "600",
-              marginBottom: 8,
-            }}
-          >
+          <Text style={{ fontWeight: "600", marginBottom: 8 }}>
+            Disciplines proposées *
+          </Text>
+
+          <View className="gap-2">
+            {COURSE_DISCIPLINES.map((item) => {
+              const isSelected = selectedDisciplines.includes(item);
+
+              return (
+                <TouchableOpacity
+                  key={item}
+                  onPress={() => toggleDiscipline(item)}
+                  className={
+                    isSelected
+                      ? "flex-row items-center rounded-xl border border-black bg-neutral-100 px-4 py-3.5"
+                      : "flex-row items-center rounded-xl border border-neutral-300 bg-white px-4 py-3.5"
+                  }
+                >
+                  <View
+                    className={
+                      isSelected
+                        ? "mr-3 h-5 w-5 items-center justify-center rounded border border-black bg-creno-lime"
+                        : "mr-3 h-5 w-5 rounded border border-neutral-400 bg-white"
+                    }
+                  >
+                    {isSelected ? (
+                      <Text
+                        style={{
+                          color: "#111111",
+                          fontSize: 12,
+                          fontWeight: "800",
+                        }}
+                      >
+                        ✓
+                      </Text>
+                    ) : null}
+                  </View>
+
+                  <Text
+                    style={{
+                      color: "#111111",
+                      fontSize: 15,
+                      fontWeight: isSelected ? "700" : "500",
+                    }}
+                  >
+                    {item}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        </View>
+
+        <View className="mt-5">
+          <Text style={{ fontWeight: "600", marginBottom: 8 }}>
             Description
           </Text>
 
           <TextInput
             value={description}
-            onChangeText={
-              setDescription
-            }
+            onChangeText={setDescription}
             placeholder="Présentation du studio"
             multiline
             className="min-h-24 rounded-xl border border-neutral-300 px-4 py-4"
@@ -226,12 +229,7 @@ export default function CreateStudioScreen() {
         </View>
 
         <View className="mt-5">
-          <Text
-            style={{
-              fontWeight: "600",
-              marginBottom: 8,
-            }}
-          >
+          <Text style={{ fontWeight: "600", marginBottom: 8 }}>
             Adresse *
           </Text>
 
@@ -244,20 +242,13 @@ export default function CreateStudioScreen() {
         </View>
 
         <View className="mt-5">
-          <Text
-            style={{
-              fontWeight: "600",
-              marginBottom: 8,
-            }}
-          >
+          <Text style={{ fontWeight: "600", marginBottom: 8 }}>
             Code postal *
           </Text>
 
           <TextInput
             value={postalCode}
-            onChangeText={
-              setPostalCode
-            }
+            onChangeText={setPostalCode}
             placeholder="75011"
             keyboardType="numbers-and-punctuation"
             className="rounded-xl border border-neutral-300 px-4 py-4"
@@ -265,12 +256,7 @@ export default function CreateStudioScreen() {
         </View>
 
         <View className="mt-5">
-          <Text
-            style={{
-              fontWeight: "600",
-              marginBottom: 8,
-            }}
-          >
+          <Text style={{ fontWeight: "600", marginBottom: 8 }}>
             Ville *
           </Text>
 
@@ -283,12 +269,7 @@ export default function CreateStudioScreen() {
         </View>
 
         <View className="mt-5">
-          <Text
-            style={{
-              fontWeight: "600",
-              marginBottom: 8,
-            }}
-          >
+          <Text style={{ fontWeight: "600", marginBottom: 8 }}>
             Téléphone
           </Text>
 
@@ -303,13 +284,7 @@ export default function CreateStudioScreen() {
 
         {error ? (
           <View className="mt-5 rounded-xl bg-neutral-100 p-4">
-            <Text
-              style={{
-                color: "#B91C1C",
-              }}
-            >
-              {error}
-            </Text>
+            <Text style={{ color: "#B91C1C" }}>{error}</Text>
           </View>
         ) : null}
 

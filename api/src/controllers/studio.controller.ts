@@ -9,6 +9,16 @@ import {
   updateStudioSchema,
 } from "../schemas/studio.schema.js";
 
+function normalizeDisciplines(value: unknown): string[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+
+  return value.filter(
+    (item): item is string => typeof item === "string",
+  );
+}
+
 export async function createStudio(
   request: Request,
   response: Response,
@@ -41,6 +51,7 @@ export async function createStudio(
       postalCode,
       city,
       phone,
+      disciplines,
     } = validation.data;
 
     const studio = await prisma.studio.create({
@@ -52,12 +63,16 @@ export async function createStudio(
         postalCode,
         city,
         phone: phone ?? null,
+        disciplines,
       },
     });
 
     return response.status(201).json({
       message: "Studio créé avec succès.",
-      studio,
+      studio: {
+        ...studio,
+        disciplines: normalizeDisciplines(studio.disciplines),
+      },
     });
   } catch (error) {
     console.error(
@@ -101,7 +116,10 @@ export async function getMyStudios(
     });
 
     return response.status(200).json({
-      studios,
+      studios: studios.map((studio) => ({
+        ...studio,
+        disciplines: normalizeDisciplines(studio.disciplines),
+      })),
     });
   } catch (error) {
     console.error(
@@ -141,6 +159,7 @@ export async function getStudioById(
         postalCode: true,
         city: true,
         phone: true,
+        disciplines: true,
         createdAt: true,
       },
     });
@@ -152,7 +171,10 @@ export async function getStudioById(
     }
 
     return response.status(200).json({
-      studio,
+      studio: {
+        ...studio,
+        disciplines: normalizeDisciplines(studio.disciplines),
+      },
     });
   } catch (error) {
     console.error(
@@ -176,12 +198,13 @@ export async function updateStudio(
         message: "Authentification requise.",
       });
     }
+
     const { id } = request.params;
 
     if (typeof id !== "string") {
-    return response.status(400).json({
+      return response.status(400).json({
         message: "Identifiant de studio invalide.",
-    });
+      });
     }
 
     const validation = updateStudioSchema.safeParse(
@@ -198,12 +221,11 @@ export async function updateStudio(
       });
     }
 
-    const existingStudio =
-    await prisma.studio.findFirst({
-        where: {
+    const existingStudio = await prisma.studio.findFirst({
+      where: {
         id,
         ownerId: request.auth.userId,
-        },
+      },
     });
 
     if (!existingStudio) {
@@ -222,7 +244,10 @@ export async function updateStudio(
 
     return response.status(200).json({
       message: "Studio modifié avec succès.",
-      studio,
+      studio: {
+        ...studio,
+        disciplines: normalizeDisciplines(studio.disciplines),
+      },
     });
   } catch (error) {
     console.error(

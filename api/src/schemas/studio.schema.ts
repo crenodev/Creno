@@ -1,5 +1,12 @@
 import { z } from "zod";
 
+export const STUDIO_DISCIPLINES = [
+  "Pilates",
+  "Pilates reformer",
+  "Workout reformer",
+  "Lagree",
+] as const;
+
 export const createStudioSchema = z.object({
   name: z
     .string()
@@ -36,6 +43,11 @@ export const createStudioSchema = z.object({
     .trim()
     .max(30, "Le numéro de téléphone est trop long.")
     .optional(),
+
+  disciplines: z
+    .array(z.enum(STUDIO_DISCIPLINES))
+    .min(1, "Sélectionne au moins une discipline.")
+    .transform((items) => Array.from(new Set(items))),
 });
 
 export const updateStudioSchema = createStudioSchema

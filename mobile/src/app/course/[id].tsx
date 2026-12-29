@@ -38,6 +38,7 @@ import type {
 import {
   formatCourseDate,
   formatPrice,
+  getDiscountPercent,
 } from "../../utils/format";
 
 export default function CourseDetailScreen() {
@@ -388,6 +389,11 @@ export default function CourseDetailScreen() {
     );
   }
 
+  const discountPercent = getDiscountPercent(
+    course.priceCents,
+    course.originalPriceCents,
+  );
+
   return (
     <View className="flex-1 bg-white">
       <StatusBar style="dark" />
@@ -443,18 +449,45 @@ export default function CourseDetailScreen() {
           {course.title}
         </Text>
 
-        <Text
-          style={{
-            color: "#111111",
-            fontSize: 24,
-            fontWeight: "800",
-            marginTop: 20,
-          }}
-        >
-          {formatPrice(
-            course.priceCents,
-          )}
-        </Text>
+        <View className="mt-5 flex-row items-center gap-3">
+          <Text
+            style={{
+              color: "#111111",
+              fontSize: 24,
+              fontWeight: "800",
+            }}
+          >
+            {formatPrice(course.priceCents)}
+          </Text>
+
+          {discountPercent !== null &&
+          course.originalPriceCents !== null ? (
+            <>
+              <Text
+                style={{
+                  color: "#A3A3A3",
+                  fontSize: 18,
+                  fontWeight: "500",
+                  textDecorationLine: "line-through",
+                }}
+              >
+                {formatPrice(course.originalPriceCents)}
+              </Text>
+
+              <View className="rounded-full bg-creno-lime px-3 py-1">
+                <Text
+                  style={{
+                    color: "#111111",
+                    fontSize: 13,
+                    fontWeight: "700",
+                  }}
+                >
+                  -{discountPercent}%
+                </Text>
+              </View>
+            </>
+          ) : null}
+        </View>
 
         <View className="mt-8 rounded-2xl bg-neutral-100 p-5">
           <Text
