@@ -46,6 +46,7 @@ services:
       JWT_SECRET: ${JWT_SECRET}
       STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY}
       CORS_ORIGIN: ${CORS_ORIGIN}
+      GEOCODING_USER_AGENT: "${GEOCODING_USER_AGENT:-Creno/1.0 (contact@creno.example)}"
 
     ports:
       - "${API_PORT:-3000}:3000"

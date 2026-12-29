@@ -21,6 +21,8 @@ export type OwnerCourse = {
     id: string;
     name: string;
     city: string;
+    latitude: number | null;
+    longitude: number | null;
   };
 };
 

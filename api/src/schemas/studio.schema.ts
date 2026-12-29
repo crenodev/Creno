@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const createStudioSchema = z.object({
+const studioFields = z.object({
   name: z
     .string()
     .trim()
@@ -38,11 +38,38 @@ export const createStudioSchema = z.object({
     .optional(),
 });
 
-export const updateStudioSchema = createStudioSchema
+export const createStudioSchema = studioFields;
+
+export const updateStudioSchema = studioFields
   .partial()
+  .extend({
+    latitude: z
+      .number()
+      .finite()
+      .min(-90, "La latitude est invalide.")
+      .max(90, "La latitude est invalide.")
+      .optional(),
+
+    longitude: z
+      .number()
+      .finite()
+      .min(-180, "La longitude est invalide.")
+      .max(180, "La longitude est invalide.")
+      .optional(),
+  })
   .refine(
     (data) => Object.keys(data).length > 0,
     {
       message: "Au moins un champ doit être fourni.",
+    },
+  )
+  .refine(
+    (data) =>
+      (data.latitude === undefined) ===
+      (data.longitude === undefined),
+    {
+      message:
+        "La latitude et la longitude doivent être fournies ensemble.",
+      path: ["latitude"],
     },
   );

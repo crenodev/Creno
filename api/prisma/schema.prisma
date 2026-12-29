@@ -18,6 +18,13 @@ enum CourseStatus {
   CANCELLED
 }
 
+enum StudioGeocodingStatus {
+  PENDING
+  GEOCODED
+  FAILED
+  MANUAL
+}
+
 enum ReservationStatus {
   PENDING
   PAID
@@ -53,6 +60,11 @@ model Studio {
   city        String
   phone       String?
 
+  latitude        Float?
+  longitude       Float?
+  geocodedAt      DateTime?
+  geocodingStatus StudioGeocodingStatus @default(PENDING)
+
   owner   User     @relation(fields: [ownerId], references: [id], onDelete: Restrict)
   courses Course[]
 
@@ -60,6 +72,7 @@ model Studio {
   updatedAt DateTime @updatedAt
 
   @@index([ownerId])
+  @@index([geocodingStatus])
   @@map("studios")
 }
 

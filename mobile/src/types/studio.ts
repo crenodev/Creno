@@ -1,3 +1,9 @@
+export type StudioGeocodingStatus =
+  | "PENDING"
+  | "GEOCODED"
+  | "FAILED"
+  | "MANUAL";
+
 export type OwnerStudio = {
   id: string;
   ownerId: string;
@@ -7,6 +13,10 @@ export type OwnerStudio = {
   postalCode: string;
   city: string;
   phone: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  geocodedAt: string | null;
+  geocodingStatus: StudioGeocodingStatus;
   createdAt: string;
   updatedAt: string;
 

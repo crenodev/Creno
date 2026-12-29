@@ -1,4 +1,6 @@
 import type {
+  ForwardGeocodingQuery,
+  GeocodedLocation,
   GeocodingProvider,
   ReverseGeocodedPlace,
   ReverseGeocodingQuery,
@@ -14,6 +16,11 @@ const MAX_CACHE_ENTRIES = 5000;
 
 type CacheEntry = {
   place: ReverseGeocodedPlace | null;
+  expiresAt: number;
+};
+
+type ForwardCacheEntry = {
+  location: GeocodedLocation | null;
   expiresAt: number;
 };
 
@@ -36,10 +43,34 @@ function getCacheKey(
   ).toFixed(GEOCODING_COORDINATE_PRECISION)}`;
 }
 
+function normalizeForwardPart(
+  value: string,
+): string {
+  return value
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, " ");
+}
+
+function getForwardCacheKey(
+  query: ForwardGeocodingQuery,
+): string {
+  return [
+    normalizeForwardPart(query.address),
+    normalizeForwardPart(query.postalCode),
+    normalizeForwardPart(query.city),
+  ].join("|");
+}
+
 export class GeocodingService {
   private readonly cache = new Map<
     string,
     CacheEntry
+  >();
+
+  private readonly forwardCache = new Map<
+    string,
+    ForwardCacheEntry
   >();
 
   constructor(
@@ -82,8 +113,69 @@ export class GeocodingService {
     return place;
   }
 
+  async geocodeAddress(
+    query: ForwardGeocodingQuery,
+  ): Promise<GeocodedLocation | null> {
+    const normalizedQuery: ForwardGeocodingQuery = {
+      address: query.address.trim(),
+      postalCode: query.postalCode.trim(),
+      city: query.city.trim(),
+    };
+
+    const key = getForwardCacheKey(normalizedQuery);
+    const now = Date.now();
+    const cached = this.forwardCache.get(key);
+
+    if (cached) {
+      if (cached.expiresAt > now) {
+        return cached.location;
+      }
+
+      this.forwardCache.delete(key);
+    }
+
+    const location =
+      await this.provider.geocodeAddress(
+        normalizedQuery,
+      );
+
+    this.setForwardCacheEntry(key, location, now);
+
+    return location;
+  }
+
   clearCache() {
     this.cache.clear();
+    this.forwardCache.clear();
+  }
+
+  private setForwardCacheEntry(
+    key: string,
+    location: GeocodedLocation | null,
+    now: number,
+  ) {
+    if (this.forwardCache.has(key)) {
+      this.forwardCache.delete(key);
+    }
+
+    while (
+      this.forwardCache.size >= MAX_CACHE_ENTRIES
+    ) {
+      const oldestKey = this.forwardCache
+        .keys()
+        .next().value;
+
+      if (oldestKey === undefined) {
+        break;
+      }
+
+      this.forwardCache.delete(oldestKey);
+    }
+
+    this.forwardCache.set(key, {
+      location,
+      expiresAt: now + GEOCODING_CACHE_TTL_MS,
+    });
   }
 
   private setCacheEntry(

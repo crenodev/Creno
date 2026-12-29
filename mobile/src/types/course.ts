@@ -2,6 +2,8 @@ export type StudioSummary = {
   id: string;
   name: string;
   city: string;
+  latitude: number | null;
+  longitude: number | null;
 };
 
 export type PublicCourse = {
@@ -33,6 +35,8 @@ export type CourseDetailStudio = {
   address: string;
   postalCode: string;
   city: string;
+  latitude: number | null;
+  longitude: number | null;
 };
 
 export type CourseDetail = Omit<

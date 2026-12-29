@@ -24,8 +24,23 @@ import { useAuth } from "../../contexts/AuthContext";
 import { apiFetch } from "../../services/api";
 import type {
   MyStudiosResponse,
+  StudioGeocodingStatus,
   StudioMutationResponse,
 } from "../../types/studio";
+
+const GEOCODING_STATUS_LABELS: Record<
+  StudioGeocodingStatus,
+  string
+> = {
+  PENDING:
+    "Géocodage en attente : les coordonnées seront calculées depuis l’adresse.",
+  GEOCODED:
+    "Coordonnées calculées automatiquement depuis l’adresse.",
+  FAILED:
+    "Adresse non géocodable : corrigez l’adresse ou saisissez les coordonnées manuellement.",
+  MANUAL:
+    "Coordonnées saisies manuellement.",
+};
 
 export default function EditStudioScreen() {
   const insets =
@@ -62,6 +77,29 @@ export default function EditStudioScreen() {
 
   const [phone, setPhone] =
     useState("");
+
+  const [latitude, setLatitude] =
+    useState("");
+
+  const [longitude, setLongitude] =
+    useState("");
+
+  const [
+    originalLatitude,
+    setOriginalLatitude,
+  ] = useState<number | null>(null);
+
+  const [
+    originalLongitude,
+    setOriginalLongitude,
+  ] = useState<number | null>(null);
+
+  const [
+    geocodingStatus,
+    setGeocodingStatus,
+  ] = useState<StudioGeocodingStatus>(
+    "PENDING",
+  );
 
   const [loading, setLoading] =
     useState(true);
@@ -136,6 +174,35 @@ export default function EditStudioScreen() {
         setPhone(
           studio.phone ?? "",
         );
+
+        setOriginalLatitude(
+          studio.latitude,
+        );
+
+        setOriginalLongitude(
+          studio.longitude,
+        );
+
+        setGeocodingStatus(
+          studio.geocodingStatus,
+        );
+
+        // On ne préremplit que les coordonnées saisies manuellement :
+        // les coordonnées géocodées ne doivent pas être renvoyées
+        // comme une correction manuelle lors d'un simple enregistrement.
+        if (
+          studio.geocodingStatus ===
+            "MANUAL" &&
+          studio.latitude !== null &&
+          studio.longitude !== null
+        ) {
+          setLatitude(
+            String(studio.latitude),
+          );
+          setLongitude(
+            String(studio.longitude),
+          );
+        }
       } catch (err) {
         setError(
           err instanceof Error
@@ -168,31 +235,124 @@ export default function EditStudioScreen() {
       setSaving(true);
       setError(null);
 
-      await apiFetch<StudioMutationResponse>(
-        `/studios/${id}`,
-        {
-          method: "PATCH",
-          token,
+      const rawLatitude =
+        latitude.trim().replace(",", ".");
 
-          body: JSON.stringify({
-            name: name.trim(),
+      const rawLongitude =
+        longitude.trim().replace(",", ".");
 
-            description:
-              description.trim(),
+      const hasLatitude =
+        rawLatitude !== "";
 
-            address:
-              address.trim(),
+      const hasLongitude =
+        rawLongitude !== "";
 
-            postalCode:
-              postalCode.trim(),
+      if (hasLatitude !== hasLongitude) {
+        throw new Error(
+          "Renseignez la latitude et la longitude ensemble.",
+        );
+      }
 
-            city: city.trim(),
+      const body: Record<
+        string,
+        string | number
+      > = {
+        name: name.trim(),
 
-            phone:
-              phone.trim(),
-          }),
-        },
+        description:
+          description.trim(),
+
+        address: address.trim(),
+
+        postalCode:
+          postalCode.trim(),
+
+        city: city.trim(),
+
+        phone: phone.trim(),
+      };
+
+      if (hasLatitude && hasLongitude) {
+        const latitudeValue =
+          Number(rawLatitude);
+
+        const longitudeValue =
+          Number(rawLongitude);
+
+        if (
+          !Number.isFinite(latitudeValue) ||
+          latitudeValue < -90 ||
+          latitudeValue > 90
+        ) {
+          throw new Error(
+            "La latitude doit être un nombre compris entre -90 et 90.",
+          );
+        }
+
+        if (
+          !Number.isFinite(longitudeValue) ||
+          longitudeValue < -180 ||
+          longitudeValue > 180
+        ) {
+          throw new Error(
+            "La longitude doit être un nombre compris entre -180 et 180.",
+          );
+        }
+
+        // On n'envoie les coordonnées que si elles ont été modifiées,
+        // afin de ne pas transformer un géocodage automatique
+        // en correction manuelle lors d'un simple enregistrement.
+        if (
+          latitudeValue !== originalLatitude ||
+          longitudeValue !==
+            originalLongitude
+        ) {
+          body.latitude = latitudeValue;
+          body.longitude = longitudeValue;
+        }
+      }
+
+      const result =
+        await apiFetch<StudioMutationResponse>(
+          `/studios/${id}`,
+          {
+            method: "PATCH",
+            token,
+
+            body: JSON.stringify(body),
+          },
+        );
+
+      const savedStudio = result.studio;
+
+      setGeocodingStatus(
+        savedStudio.geocodingStatus,
       );
+
+      setOriginalLatitude(
+        savedStudio.latitude,
+      );
+
+      setOriginalLongitude(
+        savedStudio.longitude,
+      );
+
+      if (
+        savedStudio.geocodingStatus ===
+          "MANUAL" &&
+        savedStudio.latitude !== null &&
+        savedStudio.longitude !== null
+      ) {
+        setLatitude(
+          String(savedStudio.latitude),
+        );
+        setLongitude(
+          String(savedStudio.longitude),
+        );
+      } else {
+        setLatitude("");
+        setLongitude("");
+      }
 
       Alert.alert(
         "Studio modifié",
@@ -387,6 +547,77 @@ export default function EditStudioScreen() {
             onChangeText={setPhone}
             keyboardType="phone-pad"
             className="rounded-xl border border-neutral-300 px-4 py-4"
+          />
+        </View>
+
+        <View className="mt-6 rounded-xl bg-neutral-100 p-4">
+          <Text
+            style={{
+              fontWeight: "700",
+              marginBottom: 6,
+            }}
+          >
+            Géocodage
+          </Text>
+
+          <Text
+            style={{
+              color: "#404040",
+              marginBottom: 8,
+            }}
+          >
+            {GEOCODING_STATUS_LABELS[
+              geocodingStatus
+            ]}
+          </Text>
+
+          {originalLatitude !== null &&
+          originalLongitude !== null ? (
+            <Text
+              style={{
+                color: "#404040",
+                marginBottom: 8,
+              }}
+            >
+              Coordonnées actuelles :{" "}
+              {originalLatitude.toFixed(6)},{" "}
+              {originalLongitude.toFixed(6)}
+            </Text>
+          ) : null}
+
+          <Text
+            style={{
+              fontWeight: "600",
+              marginBottom: 4,
+            }}
+          >
+            Correction manuelle (optionnel)
+          </Text>
+
+          <Text
+            style={{
+              color: "#525252",
+              marginBottom: 10,
+            }}
+          >
+            Renseignez la latitude et la longitude si
+            l’adresse ne peut pas être géocodée.
+          </Text>
+
+          <TextInput
+            value={latitude}
+            onChangeText={setLatitude}
+            placeholder="Latitude (ex. 45.7640)"
+            keyboardType="decimal-pad"
+            className="rounded-xl border border-neutral-300 bg-white px-4 py-4"
+          />
+
+          <TextInput
+            value={longitude}
+            onChangeText={setLongitude}
+            placeholder="Longitude (ex. 4.8357)"
+            keyboardType="decimal-pad"
+            className="mt-3 rounded-xl border border-neutral-300 bg-white px-4 py-4"
           />
         </View>
 

@@ -8,6 +8,7 @@ import {
   createStudioSchema,
   updateStudioSchema,
 } from "../schemas/studio.schema.js";
+import { tryGeocodeStudioById } from "../services/geocoding/studio-geocoding.service.js";
 
 export async function createStudio(
   request: Request,
@@ -55,9 +56,13 @@ export async function createStudio(
       },
     });
 
+    const geocodedStudio =
+      (await tryGeocodeStudioById(studio.id)) ??
+      studio;
+
     return response.status(201).json({
       message: "Studio créé avec succès.",
-      studio,
+      studio: geocodedStudio,
     });
   } catch (error) {
     console.error(
@@ -141,6 +146,8 @@ export async function getStudioById(
         postalCode: true,
         city: true,
         phone: true,
+        latitude: true,
+        longitude: true,
         createdAt: true,
       },
     });
@@ -212,13 +219,85 @@ export async function updateStudio(
       });
     }
 
-    const studio = await prisma.studio.update({
-      where: {
-        id: existingStudio.id,
-      },
+    const {
+      latitude,
+      longitude,
+      address,
+      postalCode,
+      city,
+      ...studioData
+    } = validation.data;
 
-      data: validation.data,
-    });
+    const addressChanged =
+      (address !== undefined &&
+        address !== existingStudio.address) ||
+      (postalCode !== undefined &&
+        postalCode !== existingStudio.postalCode) ||
+      (city !== undefined &&
+        city !== existingStudio.city);
+
+    const addressFieldsProvided =
+      address !== undefined ||
+      postalCode !== undefined ||
+      city !== undefined;
+
+    let studio;
+
+    if (
+      latitude !== undefined &&
+      longitude !== undefined
+    ) {
+      // Correction manuelle : les coordonnées fournies
+      // priment sur le géocodage automatique.
+      studio = await prisma.studio.update({
+        where: {
+          id: existingStudio.id,
+        },
+
+        data: {
+          ...studioData,
+          latitude,
+          longitude,
+          geocodedAt: new Date(),
+          geocodingStatus: "MANUAL",
+        },
+      });
+    } else if (
+      addressChanged ||
+      (existingStudio.geocodingStatus ===
+        "FAILED" &&
+        addressFieldsProvided)
+    ) {
+      // L'adresse a changé (ou l'ancien géocodage a échoué) :
+      // on invalide les coordonnées puis on relance le géocodage.
+      const resetStudio =
+        await prisma.studio.update({
+          where: {
+            id: existingStudio.id,
+          },
+
+          data: {
+            ...studioData,
+            latitude: null,
+            longitude: null,
+            geocodedAt: null,
+            geocodingStatus: "PENDING",
+          },
+        });
+
+      studio =
+        (await tryGeocodeStudioById(
+          resetStudio.id,
+        )) ?? resetStudio;
+    } else {
+      studio = await prisma.studio.update({
+        where: {
+          id: existingStudio.id,
+        },
+
+        data: studioData,
+      });
+    }
 
     return response.status(200).json({
       message: "Studio modifié avec succès.",

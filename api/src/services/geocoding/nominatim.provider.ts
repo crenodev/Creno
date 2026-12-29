@@ -1,4 +1,6 @@
 import type {
+  ForwardGeocodingQuery,
+  GeocodedLocation,
   GeocodingProvider,
   ReverseGeocodedPlace,
   ReverseGeocodingQuery,
@@ -21,6 +23,57 @@ type NominatimReverseResponse = {
   error?: unknown;
   address?: unknown;
 };
+
+type NominatimSearchResult = {
+  lat?: unknown;
+  lon?: unknown;
+};
+
+function parseCoordinate(
+  value: unknown,
+): number | null {
+  const coordinate =
+    typeof value === "number"
+      ? value
+      : typeof value === "string"
+        ? Number(value)
+        : Number.NaN;
+
+  return Number.isFinite(coordinate)
+    ? coordinate
+    : null;
+}
+
+function parseSearchResults(
+  payload: unknown,
+): GeocodedLocation | null {
+  if (!Array.isArray(payload)) {
+    return null;
+  }
+
+  for (const item of payload) {
+    if (typeof item !== "object" || item === null) {
+      continue;
+    }
+
+    const result = item as NominatimSearchResult;
+    const latitude = parseCoordinate(result.lat);
+    const longitude = parseCoordinate(result.lon);
+
+    if (
+      latitude !== null &&
+      longitude !== null &&
+      latitude >= -90 &&
+      latitude <= 90 &&
+      longitude >= -180 &&
+      longitude <= 180
+    ) {
+      return { latitude, longitude };
+    }
+  }
+
+  return null;
+}
 
 function pickString(
   address: NominatimAddress,
@@ -176,5 +229,47 @@ export class NominatimGeocodingProvider
       (await response.json()) as NominatimReverseResponse;
 
     return parsePlace(payload);
+  }
+
+  async geocodeAddress({
+    address,
+    postalCode,
+    city,
+  }: ForwardGeocodingQuery): Promise<GeocodedLocation | null> {
+    await waitForRateLimitSlot();
+
+    const params = new URLSearchParams({
+      format: "jsonv2",
+      street: address,
+      postalcode: postalCode,
+      city,
+      country: "France",
+      limit: "1",
+      addressdetails: "0",
+      "accept-language": "fr",
+    });
+
+    const response = await fetch(
+      `${this.baseUrl}/search?${params.toString()}`,
+      {
+        headers: {
+          "User-Agent": this.userAgent,
+          Accept: "application/json",
+          "Accept-Language": "fr",
+        },
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      },
+    );
+
+    if (!response.ok) {
+      throw new Error(
+        `Nominatim a répondu avec le statut ${response.status}.`,
+      );
+    }
+
+    const payload: unknown =
+      await response.json();
+
+    return parseSearchResults(payload);
   }
 }
