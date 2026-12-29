@@ -1,4 +1,5 @@
 import express, { type Request, type Response } from "express";
+import "./types/express.js";
 
 import { prisma } from "./lib/prisma.js";
 import { authRouter } from "./routes/auth.routes.js";

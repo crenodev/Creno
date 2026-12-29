@@ -9,6 +9,7 @@ import {
 import { StatusBar } from "expo-status-bar";
 import {
   useEffect,
+  useRef,
   useState,
 } from "react";
 import {
@@ -23,6 +24,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useAuth } from "../../contexts/AuthContext";
+import { captureEvent } from "../../services/analytics";
 import { apiFetch } from "../../services/api";
 import type {
   CourseDetail,
@@ -64,6 +66,10 @@ export default function CourseDetailScreen() {
     useState<CourseDetail | null>(
       null,
     );
+
+  const lastTrackedCourseIdRef = useRef<
+    string | null
+  >(null);
 
   const [loading, setLoading] =
     useState(true);
@@ -115,6 +121,31 @@ export default function CourseDetailScreen() {
 
     loadCourse();
   }, [params.id]);
+
+  useEffect(() => {
+    if (!course) {
+      return;
+    }
+
+    if (
+      lastTrackedCourseIdRef.current ===
+      course.id
+    ) {
+      return;
+    }
+
+    captureEvent(
+      "course_viewed",
+      {
+        courseId: course.id,
+        discipline:
+          course.discipline,
+      },
+    );
+
+    lastTrackedCourseIdRef.current =
+      course.id;
+  }, [course]);
 
   async function cancelPendingPayment(
     reservationId: string,
