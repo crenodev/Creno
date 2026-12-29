@@ -17,6 +17,7 @@ import AnalyticsConsent, {
 } from "../components/AnalyticsConsent";
 import AppStripeProvider from "../components/AppStripeProvider";
 import { AuthProvider } from "../contexts/AuthContext";
+import { LocationProvider } from "../contexts/LocationContext";
 import {
   capturePageView,
   disableAnalytics,
@@ -76,17 +77,19 @@ export default function RootLayout() {
     <SafeAreaProvider>
       <AppStripeProvider>
         <AuthProvider>
-          <Stack
-            screenOptions={{
-              headerShown: false,
-            }}
-          />
+          <LocationProvider>
+            <Stack
+              screenOptions={{
+                headerShown: false,
+              }}
+            />
 
-          <AnalyticsConsent
-            onConsentChange={
-              handleConsentChange
-            }
-          />
+            <AnalyticsConsent
+              onConsentChange={
+                handleConsentChange
+              }
+            />
+          </LocationProvider>
         </AuthProvider>
       </AppStripeProvider>
     </SafeAreaProvider>

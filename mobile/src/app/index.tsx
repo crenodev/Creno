@@ -11,6 +11,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { CourseCard } from "../components/CourseCard";
+import { LocationBanner } from "../components/LocationBanner";
 import { apiFetch } from "../services/api";
 import { router } from "expo-router";
 import { useAuth } from "../contexts/AuthContext";
@@ -139,6 +140,8 @@ export default function HomeScreen() {
           près de chez toi.
         </Text>
       </View>
+
+      <LocationBanner />
 
       {loading ? (
         <View className="flex-1 items-center justify-center">
