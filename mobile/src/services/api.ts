@@ -12,6 +12,16 @@ type ApiErrorResponse = {
   message?: string;
 };
 
+export class ApiError extends Error {
+  readonly status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+  }
+}
+
 type ApiFetchOptions = RequestInit & {
   token?: string;
 };
@@ -62,9 +72,10 @@ export async function apiFetch<T>(
     const error =
       data as ApiErrorResponse | null;
 
-    throw new Error(
+    throw new ApiError(
       error?.message ??
         `Une erreur API est survenue (${response.status}).`,
+      response.status,
     );
   }
 

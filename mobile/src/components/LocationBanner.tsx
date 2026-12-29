@@ -9,22 +9,25 @@ import {
 } from "react-native";
 
 import { useUserLocation } from "../contexts/LocationContext";
-import { LOCATION_TIMEOUT_MS } from "../services/location";
-import type { UserLocationStatus } from "../types/location";
-
-const TIMEOUT_SECONDS = Math.round(
-  LOCATION_TIMEOUT_MS / 1000,
-);
+import { getLocationTimeoutMs } from "../services/location";
+import type {
+  GeocodingStatus,
+  ReverseGeocodedPlace,
+  UserLocationStatus,
+} from "../types/location";
 
 export function LocationBanner() {
   const {
     status,
+    place,
+    geocodingStatus,
     manualCity,
     errorMessage,
     retry,
     openSettings,
     setManualCity,
     clearManualCity,
+    skipLocation,
   } = useUserLocation();
 
   const [showCityForm, setShowCityForm] =
@@ -56,28 +59,98 @@ export function LocationBanner() {
     setShowCityForm(false);
   }
 
+  if (status === "skipped") {
+    return (
+      <View className="mx-6 mb-4 flex-row items-center justify-between rounded-2xl bg-neutral-100 px-4 py-3">
+        <View className="flex-1 pr-3">
+          <Text
+            style={{
+              color: "#111111",
+              fontSize: 15,
+              fontWeight: "700",
+            }}
+          >
+            Tous les cours
+          </Text>
+
+          <Text
+            style={{
+              color: "#737373",
+              fontSize: 12,
+              marginTop: 2,
+            }}
+          >
+            Votre position n’est pas utilisée.
+          </Text>
+        </View>
+
+        <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel="Utiliser ma position"
+          className="rounded-full bg-white px-3 py-2"
+          onPress={() => retry()}
+        >
+          <Text
+            style={{
+              color: "#111111",
+              fontSize: 13,
+              fontWeight: "700",
+            }}
+          >
+            Utiliser ma position
+          </Text>
+        </TouchableOpacity>
+      </View>
+    );
+  }
+
   if (status === "loading") {
     return (
-      <View className="mx-6 mb-4 flex-row items-center rounded-2xl bg-neutral-100 px-4 py-3">
-        <ActivityIndicator
-          size="small"
-          color="#111111"
-        />
+      <View className="mx-6 mb-4 flex-row items-center justify-between rounded-2xl bg-neutral-100 px-4 py-3">
+        <View className="flex-1 flex-row items-center pr-3">
+          <ActivityIndicator
+            size="small"
+            color="#111111"
+          />
 
-        <Text
-          style={{
-            color: "#525252",
-            fontSize: 14,
-            marginLeft: 10,
-          }}
+          <Text
+            style={{
+              color: "#525252",
+              fontSize: 14,
+              marginLeft: 10,
+            }}
+          >
+            Recherche de votre position…
+          </Text>
+        </View>
+
+        <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel="Afficher tous les cours sans localisation"
+          onPress={() => skipLocation()}
         >
-          Recherche de votre position…
-        </Text>
+          <Text
+            style={{
+              color: "#111111",
+              fontSize: 13,
+              fontWeight: "700",
+              textDecorationLine: "underline",
+            }}
+          >
+            Tous les cours
+          </Text>
+        </TouchableOpacity>
       </View>
     );
   }
 
   if (status === "success") {
+    const successCopy = getSuccessCopy(
+      manualCity,
+      place,
+      geocodingStatus,
+    );
+
     return (
       <View className="mx-6 mb-4 rounded-2xl bg-neutral-100 px-4 py-3">
         <View className="flex-row items-center justify-between">
@@ -89,9 +162,7 @@ export function LocationBanner() {
                 fontWeight: "700",
               }}
             >
-              {manualCity
-                ? `Autour de ${manualCity}`
-                : "Position détectée"}
+              {successCopy.title}
             </Text>
 
             <Text
@@ -101,9 +172,7 @@ export function LocationBanner() {
                 marginTop: 2,
               }}
             >
-              {manualCity
-                ? "Ville de repli, non enregistrée."
-                : "Position utilisée uniquement pendant cette session."}
+              {successCopy.description}
             </Text>
           </View>
 
@@ -133,23 +202,45 @@ export function LocationBanner() {
           />
         ) : null}
 
-        {manualCity && !showCityForm ? (
-          <TouchableOpacity
-            accessibilityRole="button"
-            accessibilityLabel="Retirer la ville manuelle"
-            className="mt-2 self-start"
-            onPress={removeManualCity}
-          >
-            <Text
-              style={{
-                color: "#737373",
-                fontSize: 13,
-                fontWeight: "600",
-              }}
+        {!showCityForm ? (
+          <View className="mt-2 flex-row flex-wrap items-center">
+            {manualCity ? (
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="Retirer la ville manuelle"
+                onPress={removeManualCity}
+              >
+                <Text
+                  style={{
+                    color: "#737373",
+                    fontSize: 13,
+                    fontWeight: "600",
+                  }}
+                >
+                  Retirer la ville
+                </Text>
+              </TouchableOpacity>
+            ) : null}
+
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="Afficher tous les cours sans localisation"
+              className={
+                manualCity ? "ml-4" : ""
+              }
+              onPress={() => skipLocation()}
             >
-              Retirer la ville
-            </Text>
-          </TouchableOpacity>
+              <Text
+                style={{
+                  color: "#737373",
+                  fontSize: 13,
+                  fontWeight: "600",
+                }}
+              >
+                Afficher tous les cours
+              </Text>
+            </TouchableOpacity>
+          </View>
         ) : null}
       </View>
     );
@@ -223,6 +314,23 @@ export function LocationBanner() {
             </Text>
           </TouchableOpacity>
         ) : null}
+
+        <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel="Afficher tous les cours sans localisation"
+          className="mt-2 rounded-xl border border-neutral-300 bg-white px-4 py-2.5"
+          onPress={() => skipLocation()}
+        >
+          <Text
+            style={{
+              color: "#111111",
+              fontSize: 14,
+              fontWeight: "700",
+            }}
+          >
+            Tous les cours
+          </Text>
+        </TouchableOpacity>
 
         <TouchableOpacity
           accessibilityRole="button"
@@ -340,6 +448,68 @@ function ManualCityForm({
   );
 }
 
+function getSuccessCopy(
+  manualCity: string | null,
+  place: ReverseGeocodedPlace | null,
+  geocodingStatus: GeocodingStatus,
+): { title: string; description: string } {
+  if (manualCity) {
+    return {
+      title: `Autour de ${manualCity}`,
+      description:
+        "Ville de repli, non enregistrée.",
+    };
+  }
+
+  if (place) {
+    const locality = place.city ?? place.district;
+
+    if (locality) {
+      const details = [
+        place.city ? place.district : null,
+        place.postalCode,
+      ].filter(Boolean);
+
+      return {
+        title: `Autour de ${locality}`,
+        description: details.length
+          ? details.join(" · ")
+          : "Position utilisée uniquement pendant cette session.",
+      };
+    }
+  }
+
+  if (geocodingStatus === "loading") {
+    return {
+      title: "Position détectée",
+      description:
+        "Identification de la ville en cours…",
+    };
+  }
+
+  if (geocodingStatus === "empty") {
+    return {
+      title: "Position détectée",
+      description:
+        "Aucune ville identifiée pour cette position.",
+    };
+  }
+
+  if (geocodingStatus === "error") {
+    return {
+      title: "Position détectée",
+      description:
+        "Contexte de ville momentanément indisponible.",
+    };
+  }
+
+  return {
+    title: "Position détectée",
+    description:
+      "Position utilisée uniquement pendant cette session.",
+  };
+}
+
 function getFailureCopy(
   status: UserLocationStatus,
   errorMessage: string | null,
@@ -360,7 +530,9 @@ function getFailureCopy(
     case "timeout":
       return {
         title: "Position non trouvée",
-        description: `La recherche a dépassé ${TIMEOUT_SECONDS} secondes. Réessayez ou saisissez une ville manuellement.`,
+        description: `La recherche a dépassé ${Math.round(
+          getLocationTimeoutMs() / 1000,
+        )} secondes. Réessayez ou saisissez une ville manuellement.`,
       };
     default:
       return {

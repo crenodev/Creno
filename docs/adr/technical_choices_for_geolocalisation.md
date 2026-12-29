@@ -25,7 +25,7 @@ L’application mobile utilise Expo SDK 58 et doit rester compatible avec le web
 - Ne pas rafraîchir automatiquement la position lors des retours au premier plan.
 - Ne pas utiliser de suivi continu (`watchPosition`) ni de géolocalisation en arrière-plan.
 - Utiliser **`Accuracy.High`** pour cette acquisition ponctuelle.
-- Appliquer un **timeout de 8 secondes**.
+- Appliquer un **timeout de 8 secondes** (étendu à 30 secondes sur le web, où la première acquisition du navigateur peut être plus lente ; l’utilisateur peut toujours interrompre via « Tous les cours »).
 - En cas d’échec, utiliser la dernière position connue si elle est récente et fiable, sinon proposer la saisie manuelle d’une ville ou d’une adresse.
 - Ne jamais bloquer l’accès au catalogue si la permission est refusée ou si la position est indisponible.
 

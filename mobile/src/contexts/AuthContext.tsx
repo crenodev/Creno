@@ -7,7 +7,10 @@ import {
   type ReactNode,
 } from "react";
 
-import { apiFetch } from "../services/api";
+import {
+  ApiError,
+  apiFetch,
+} from "../services/api";
 import type {
   AuthUser,
   LoginResponse,
@@ -77,10 +80,19 @@ export function AuthProvider({
         setToken(storedToken);
         setUser(data.user);
       } catch (error) {
-        console.error(
-          "Impossible de restaurer la session :",
-          error,
-        );
+        // Un 401 signifie simplement que le token stocké
+        // est expiré ou ne correspond plus à un compte :
+        // on nettoie la session sans polluer la console.
+        const isSessionExpired =
+          error instanceof ApiError &&
+          error.status === 401;
+
+        if (!isSessionExpired) {
+          console.error(
+            "Impossible de restaurer la session :",
+            error,
+          );
+        }
 
         await SecureStore.deleteItemAsync(
           TOKEN_KEY,

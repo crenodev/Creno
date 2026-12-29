@@ -7,6 +7,7 @@ import { studioRouter } from "./routes/studio.routes.js";
 import { courseRouter } from "./routes/course.routes.js";
 import { reservationRouter } from "./routes/reservation.routes.js";
 import { paymentRouter } from "./routes/payment.routes.js";
+import { geocodingRouter } from "./routes/geocoding.routes.js";
 import cors from "cors";
 
 const app = express();
@@ -80,6 +81,7 @@ app.use(
   reservationRouter,
 );
 app.use("/payments", paymentRouter);
+app.use("/geocoding", geocodingRouter);
 
 app.listen(PORT, "0.0.0.0", () => {
   console.log(`Creno API démarrée sur le port ${PORT}`);

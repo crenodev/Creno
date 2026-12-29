@@ -17,9 +17,23 @@ export type UserLocationStatus =
   | "loading"
   | "success"
   | "timeout"
-  | "error";
+  | "error"
+  | "skipped";
 
 export type LocationSource = "current" | "lastKnown";
+
+export type ReverseGeocodedPlace = {
+  city: string | null;
+  postalCode: string | null;
+  district: string | null;
+};
+
+export type GeocodingStatus =
+  | "idle"
+  | "loading"
+  | "success"
+  | "empty"
+  | "error";
 
 export type UserLocationState = {
   status: UserLocationStatus;
@@ -27,6 +41,8 @@ export type UserLocationState = {
   canAskAgain: boolean;
   coordinates: UserCoordinates | null;
   source: LocationSource | null;
+  place: ReverseGeocodedPlace | null;
+  geocodingStatus: GeocodingStatus;
   manualCity: string | null;
   errorMessage: string | null;
 };

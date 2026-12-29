@@ -8,10 +8,51 @@ import type {
 } from "../types/location";
 
 export const LOCATION_TIMEOUT_MS = 8000;
+// Sur le web, la première acquisition du navigateur peut dépasser
+// 8 secondes (fournisseur réseau/GeoClue) : on laisse plus de temps
+// au navigateur, l'utilisateur pouvant toujours choisir « Tous les cours ».
+export const WEB_LOCATION_TIMEOUT_MS = 30000;
 export const LAST_KNOWN_MAX_AGE_MS = 5 * 60 * 1000;
 export const LAST_KNOWN_REQUIRED_ACCURACY_M = 100;
 
 const TIMEOUT = Symbol("timeout");
+
+export function getLocationTimeoutMs(): number {
+  return Platform.OS === "web"
+    ? WEB_LOCATION_TIMEOUT_MS
+    : LOCATION_TIMEOUT_MS;
+}
+
+// Requête de position fraîche partagée : un abandon d'interface
+// (« Tous les cours ») ou un nouvel essai réutilise la requête
+// navigateur/OS déjà en cours au lieu d'en démarrer une nouvelle.
+let pendingCurrentPositionPromise:
+  | Promise<Location.LocationObject>
+  | null = null;
+
+function requestCurrentPosition(): Promise<Location.LocationObject> {
+  if (pendingCurrentPositionPromise) {
+    return pendingCurrentPositionPromise;
+  }
+
+  const promise = Location.getCurrentPositionAsync({
+    accuracy: Location.Accuracy.High,
+  });
+
+  pendingCurrentPositionPromise = promise;
+
+  const clearPending = () => {
+    if (pendingCurrentPositionPromise === promise) {
+      pendingCurrentPositionPromise = null;
+    }
+  };
+
+  // La promesse peut se terminer alors que tous les appelants
+  // ont été invalidés (par exemple après « Tous les cours »).
+  promise.then(clearPending, clearPending);
+
+  return promise;
+}
 
 function toPermissionStatus(
   status: Location.PermissionStatus,
@@ -90,6 +131,9 @@ export type AcquireLocationResult =
 
 type AcquireLocationOptions = {
   onLastKnown?: (coordinates: UserCoordinates) => void;
+  onLatePosition?: (
+    coordinates: UserCoordinates,
+  ) => void;
 };
 
 /**
@@ -175,15 +219,34 @@ export async function acquireUserLocation(
       lastKnown = null;
     }
 
+    const freshPromise = requestCurrentPosition();
+
+    let mainResultSettled = false;
+
+    // Le navigateur ou l'OS peut répondre après le timeout :
+    // on transmet cette position tardive au lieu de la perdre
+    // et d'obliger l'utilisateur à réessayer.
+    freshPromise
+      .then((location) => {
+        if (mainResultSettled) {
+          options.onLatePosition?.(
+            toCoordinates(location),
+          );
+        }
+      })
+      .catch(() => {
+        // L'erreur est traitée par l'appel principal.
+      });
+
     try {
       const freshLocation = await withTimeout(
-        Location.getCurrentPositionAsync({
-          accuracy: Location.Accuracy.High,
-        }),
-        LOCATION_TIMEOUT_MS,
+        freshPromise,
+        getLocationTimeoutMs(),
       );
 
       if (freshLocation !== TIMEOUT) {
+        mainResultSettled = true;
+
         return {
           kind: "success",
           permissionStatus: "granted",
@@ -192,7 +255,11 @@ export async function acquireUserLocation(
           source: "current",
         };
       }
+
+      mainResultSettled = true;
     } catch {
+      mainResultSettled = true;
+
       if (lastKnown) {
         return {
           kind: "success",
