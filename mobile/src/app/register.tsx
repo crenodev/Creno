@@ -14,6 +14,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useAuth } from "../contexts/AuthContext";
+import { captureEvent } from "../services/analytics";
 
 export default function RegisterScreen() {
   const insets = useSafeAreaInsets();
@@ -81,6 +82,13 @@ export default function RegisterScreen() {
         email: email.trim(),
         password,
       });
+
+      captureEvent(
+        "user_registered",
+        {
+          role: "USER",
+        },
+      );
 
       router.replace("/");
     } catch (err) {
