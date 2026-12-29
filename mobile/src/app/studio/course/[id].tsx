@@ -27,6 +27,7 @@ import type {
   MyCoursesResponse,
   OwnerCourseStatus,
 } from "../../../types/ownerCourse";
+import { COURSE_DISCIPLINES } from "../../../types/studio";
 import {
   buildCourseDate,
   eurosToCents,
@@ -35,75 +36,28 @@ import {
 } from "../../../utils/courseForm";
 
 export default function EditCourseScreen() {
-  const insets =
-    useSafeAreaInsets();
+  const insets = useSafeAreaInsets();
+  const params = useLocalSearchParams<{ id: string }>();
+  const { token, user } = useAuth();
 
-  const params =
-    useLocalSearchParams<{
-      id: string;
-    }>();
-
-  const {
-    token,
-    user,
-  } = useAuth();
-
-  const [title, setTitle] =
-    useState("");
-
-  const [
-    discipline,
-    setDiscipline,
-  ] = useState("");
-
-  const [
-    description,
-    setDescription,
-  ] = useState("");
-
-  const [date, setDate] =
-    useState("");
-
-  const [time, setTime] =
-    useState("");
-
-  const [
-    durationMinutes,
-    setDurationMinutes,
-  ] = useState("");
-
-  const [price, setPrice] =
-    useState("");
-
-  const [originalPrice, setOriginalPrice] =
-    useState("");
-
-  const [capacity, setCapacity] =
-    useState("");
-
-  const [status, setStatus] =
-    useState<OwnerCourseStatus>(
-      "DRAFT",
-    );
-
-  const [loading, setLoading] =
-    useState(true);
-
-  const [saving, setSaving] =
-    useState(false);
-
-  const [error, setError] =
-    useState<string | null>(null);
+  const [title, setTitle] = useState("");
+  const [discipline, setDiscipline] = useState("");
+  const [description, setDescription] = useState("");
+  const [date, setDate] = useState("");
+  const [time, setTime] = useState("");
+  const [durationMinutes, setDurationMinutes] = useState("");
+  const [price, setPrice] = useState("");
+  const [originalPrice, setOriginalPrice] = useState("");
+  const [capacity, setCapacity] = useState("");
+  const [status, setStatus] = useState<OwnerCourseStatus>("DRAFT");
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     async function loadCourse() {
-      if (
-        !token ||
-        user?.role !== "OWNER"
-      ) {
-        setError(
-          "Accès réservé aux propriétaires.",
-        );
+      if (!token || user?.role !== "OWNER") {
+        setError("Accès réservé aux propriétaires.");
         setLoading(false);
         return;
       }
@@ -111,85 +65,38 @@ export default function EditCourseScreen() {
       const id = params.id;
 
       if (typeof id !== "string") {
-        setError(
-          "Identifiant de cours invalide.",
-        );
+        setError("Identifiant de cours invalide.");
         setLoading(false);
         return;
       }
 
       try {
-        const data =
-          await apiFetch<MyCoursesResponse>(
-            "/courses/mine",
-            {
-              token,
-            },
-          );
+        const data = await apiFetch<MyCoursesResponse>(
+          "/courses/mine",
+          { token },
+        );
 
-        const course =
-          data.courses.find(
-            (item) =>
-              item.id === id,
-          );
+        const course = data.courses.find((item) => item.id === id);
 
         if (!course) {
-          setError(
-            "Cours introuvable.",
-          );
+          setError("Cours introuvable.");
           return;
         }
 
-        setTitle(
-          course.title,
-        );
-
-        setDiscipline(
-          course.discipline,
-        );
-
-        setDescription(
-          course.description ?? "",
-        );
-
-        setDate(
-          formatInputDate(
-            course.startAt,
-          ),
-        );
-
-        setTime(
-          formatInputTime(
-            course.startAt,
-          ),
-        );
-
-        setDurationMinutes(
-          String(
-            course.durationMinutes,
-          ),
-        );
-
-        setPrice(
-          (
-            course.priceCents /
-            100
-          ).toFixed(2),
-        );
-
+        setTitle(course.title);
+        setDiscipline(course.discipline);
+        setDescription(course.description ?? "");
+        setDate(formatInputDate(course.startAt));
+        setTime(formatInputTime(course.startAt));
+        setDurationMinutes(String(course.durationMinutes));
+        setPrice((course.priceCents / 100).toFixed(2));
         setOriginalPrice(
           course.originalPriceCents !== null
             ? (course.originalPriceCents / 100).toFixed(2)
             : "",
         );
-
-        setCapacity(
-          String(course.capacity),
-        );
-
-        setStatus(
-          course.status,
-        );
+        setCapacity(String(course.capacity));
+        setStatus(course.status);
       } catch (err) {
         setError(
           err instanceof Error
@@ -202,44 +109,29 @@ export default function EditCourseScreen() {
     }
 
     loadCourse();
-  }, [
-    params.id,
-    token,
-    user?.role,
-  ]);
+  }, [params.id, token, user?.role]);
 
   async function saveCourse() {
     const id = params.id;
 
-    if (
-      typeof id !== "string" ||
-      !token
-    ) {
+    if (typeof id !== "string" || !token) {
       return;
     }
 
-    const startAt =
-      buildCourseDate(
-        date,
-        time,
-      );
-
-    const priceCents =
-      eurosToCents(price);
-
-    const trimmedOriginalPrice =
-      originalPrice.trim();
-
+    const startAt = buildCourseDate(date, time);
+    const priceCents = eurosToCents(price);
+    const trimmedOriginalPrice = originalPrice.trim();
     const originalPriceCents =
       trimmedOriginalPrice === ""
         ? null
         : eurosToCents(trimmedOriginalPrice);
+    const duration = Number(durationMinutes);
+    const courseCapacity = Number(capacity);
 
-    const duration =
-      Number(durationMinutes);
-
-    const courseCapacity =
-      Number(capacity);
+    if (!title.trim() || !discipline.trim()) {
+      setError("Titre et discipline sont obligatoires.");
+      return;
+    }
 
     if (!startAt) {
       setError(
@@ -248,20 +140,13 @@ export default function EditCourseScreen() {
       return;
     }
 
-    if (
-      startAt.getTime() <=
-      Date.now()
-    ) {
-      setError(
-        "Le cours doit être prévu dans le futur.",
-      );
+    if (startAt.getTime() <= Date.now()) {
+      setError("Le cours doit être prévu dans le futur.");
       return;
     }
 
     if (priceCents === null) {
-      setError(
-        "Prix invalide.",
-      );
+      setError("Prix invalide.");
       return;
     }
 
@@ -269,9 +154,7 @@ export default function EditCourseScreen() {
       trimmedOriginalPrice !== "" &&
       originalPriceCents === null
     ) {
-      setError(
-        "Prix initial invalide.",
-      );
+      setError("Prix initial invalide.");
       return;
     }
 
@@ -285,25 +168,13 @@ export default function EditCourseScreen() {
       return;
     }
 
-    if (
-      !Number.isInteger(duration) ||
-      duration < 15
-    ) {
-      setError(
-        "Durée invalide.",
-      );
+    if (!Number.isInteger(duration) || duration < 15) {
+      setError("Durée invalide.");
       return;
     }
 
-    if (
-      !Number.isInteger(
-        courseCapacity,
-      ) ||
-      courseCapacity < 1
-    ) {
-      setError(
-        "Capacité invalide.",
-      );
+    if (!Number.isInteger(courseCapacity) || courseCapacity < 1) {
+      setError("Capacité invalide.");
       return;
     }
 
@@ -311,37 +182,20 @@ export default function EditCourseScreen() {
       setSaving(true);
       setError(null);
 
-      await apiFetch<CourseMutationResponse>(
-        `/courses/${id}`,
-        {
-          method: "PATCH",
-          token,
-
-          body: JSON.stringify({
-            title:
-              title.trim(),
-
-            discipline:
-              discipline.trim(),
-
-            description:
-              description.trim(),
-
-            startAt:
-              startAt.toISOString(),
-
-            durationMinutes:
-              duration,
-
-            priceCents,
-
-            originalPriceCents,
-
-            capacity:
-              courseCapacity,
-          }),
-        },
-      );
+      await apiFetch<CourseMutationResponse>(`/courses/${id}`, {
+        method: "PATCH",
+        token,
+        body: JSON.stringify({
+          title: title.trim(),
+          discipline: discipline.trim(),
+          description: description.trim(),
+          startAt: startAt.toISOString(),
+          durationMinutes: duration,
+          priceCents,
+          originalPriceCents,
+          capacity: courseCapacity,
+        }),
+      });
 
       Alert.alert(
         "Cours modifié",
@@ -359,16 +213,11 @@ export default function EditCourseScreen() {
   }
 
   async function changeStatus(
-    newStatus:
-      | "PUBLISHED"
-      | "CANCELLED",
+    newStatus: "PUBLISHED" | "CANCELLED",
   ) {
     const id = params.id;
 
-    if (
-      typeof id !== "string" ||
-      !token
-    ) {
+    if (typeof id !== "string" || !token) {
       return;
     }
 
@@ -376,17 +225,13 @@ export default function EditCourseScreen() {
       setSaving(true);
       setError(null);
 
-      await apiFetch<CourseMutationResponse>(
-        `/courses/${id}`,
-        {
-          method: "PATCH",
-          token,
-
-          body: JSON.stringify({
-            status: newStatus,
-          }),
-        },
-      );
+      await apiFetch<CourseMutationResponse>(`/courses/${id}`, {
+        method: "PATCH",
+        token,
+        body: JSON.stringify({
+          status: newStatus,
+        }),
+      });
 
       setStatus(newStatus);
 
@@ -394,7 +239,6 @@ export default function EditCourseScreen() {
         newStatus === "PUBLISHED"
           ? "Cours publié"
           : "Cours annulé",
-
         newStatus === "PUBLISHED"
           ? "Le cours est maintenant visible dans le catalogue."
           : "Le cours n'est plus visible dans le catalogue.",
@@ -413,31 +257,27 @@ export default function EditCourseScreen() {
   if (loading) {
     return (
       <View className="flex-1 items-center justify-center bg-white">
-        <ActivityIndicator
-          size="large"
-        />
+        <ActivityIndicator size="large" />
       </View>
     );
   }
 
+  const isLegacyDiscipline =
+    discipline !== "" &&
+    !(COURSE_DISCIPLINES as readonly string[]).includes(discipline);
+
   return (
     <KeyboardAvoidingView
       className="flex-1 bg-white"
-      behavior={
-        Platform.OS === "ios"
-          ? "padding"
-          : undefined
-      }
+      behavior={Platform.OS === "ios" ? "padding" : undefined}
     >
       <StatusBar style="dark" />
 
       <ScrollView
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{
-          paddingTop:
-            insets.top + 20,
-          paddingBottom:
-            insets.bottom + 30,
+          paddingTop: insets.top + 20,
+          paddingBottom: insets.bottom + 30,
           paddingHorizontal: 24,
         }}
       >
@@ -446,40 +286,21 @@ export default function EditCourseScreen() {
           onPress={() =>
             router.canGoBack()
               ? router.back()
-              : router.replace(
-                  "/studio-dashboard",
-                )
+              : router.replace("/studio-dashboard")
           }
         >
-          <Text
-            style={{
-              fontWeight: "600",
-            }}
-          >
-            ← Retour
-          </Text>
+          <Text style={{ fontWeight: "600" }}>← Retour</Text>
         </TouchableOpacity>
 
-        <Text
-          style={{
-            fontSize: 30,
-            fontWeight: "800",
-          }}
-        >
+        <Text style={{ fontSize: 30, fontWeight: "800" }}>
           Gérer le cours
         </Text>
 
         <View className="mt-4 self-start rounded-full bg-neutral-100 px-4 py-2">
-          <Text
-            style={{
-              color: "#525252",
-              fontWeight: "700",
-            }}
-          >
+          <Text style={{ color: "#525252", fontWeight: "700" }}>
             {status === "DRAFT"
               ? "Brouillon"
-              : status ===
-                  "PUBLISHED"
+              : status === "PUBLISHED"
                 ? "Publié"
                 : "Annulé"}
           </Text>
@@ -487,23 +308,12 @@ export default function EditCourseScreen() {
 
         {error ? (
           <View className="mt-5 rounded-xl bg-neutral-100 p-4">
-            <Text
-              style={{
-                color: "#B91C1C",
-              }}
-            >
-              {error}
-            </Text>
+            <Text style={{ color: "#B91C1C" }}>{error}</Text>
           </View>
         ) : null}
 
         <View className="mt-7">
-          <Text
-            style={{
-              fontWeight: "600",
-              marginBottom: 8,
-            }}
-          >
+          <Text style={{ fontWeight: "600", marginBottom: 8 }}>
             Titre
           </Text>
 
@@ -515,39 +325,79 @@ export default function EditCourseScreen() {
         </View>
 
         <View className="mt-5">
-          <Text
-            style={{
-              fontWeight: "600",
-              marginBottom: 8,
-            }}
-          >
+          <Text style={{ fontWeight: "600", marginBottom: 8 }}>
             Discipline
           </Text>
 
-          <TextInput
-            value={discipline}
-            onChangeText={
-              setDiscipline
-            }
-            className="rounded-xl border border-neutral-300 px-4 py-4"
-          />
+          {isLegacyDiscipline ? (
+            <Text
+              style={{
+                color: "#737373",
+                fontSize: 13,
+                marginBottom: 8,
+              }}
+            >
+              Ancienne valeur : « {discipline} ». Choisis une discipline officielle ci-dessous :
+            </Text>
+          ) : null}
+
+          <View className="gap-2">
+            {COURSE_DISCIPLINES.map((item) => {
+              const isSelected = discipline === item;
+
+              return (
+                <TouchableOpacity
+                  key={item}
+                  onPress={() => setDiscipline(item)}
+                  className={
+                    isSelected
+                      ? "flex-row items-center rounded-xl border border-black bg-neutral-100 px-4 py-3.5"
+                      : "flex-row items-center rounded-xl border border-neutral-300 bg-white px-4 py-3.5"
+                  }
+                >
+                  <View
+                    className={
+                      isSelected
+                        ? "mr-3 h-5 w-5 items-center justify-center rounded border border-black bg-creno-lime"
+                        : "mr-3 h-5 w-5 rounded border border-neutral-400 bg-white"
+                    }
+                  >
+                    {isSelected ? (
+                      <Text
+                        style={{
+                          color: "#111111",
+                          fontSize: 12,
+                          fontWeight: "800",
+                        }}
+                      >
+                        ✓
+                      </Text>
+                    ) : null}
+                  </View>
+
+                  <Text
+                    style={{
+                      color: "#111111",
+                      fontSize: 15,
+                      fontWeight: isSelected ? "700" : "500",
+                    }}
+                  >
+                    {item}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
         </View>
 
         <View className="mt-5">
-          <Text
-            style={{
-              fontWeight: "600",
-              marginBottom: 8,
-            }}
-          >
+          <Text style={{ fontWeight: "600", marginBottom: 8 }}>
             Description
           </Text>
 
           <TextInput
             value={description}
-            onChangeText={
-              setDescription
-            }
+            onChangeText={setDescription}
             multiline
             className="min-h-24 rounded-xl border border-neutral-300 px-4 py-4"
             textAlignVertical="top"
@@ -555,12 +405,7 @@ export default function EditCourseScreen() {
         </View>
 
         <View className="mt-5">
-          <Text
-            style={{
-              fontWeight: "600",
-              marginBottom: 8,
-            }}
-          >
+          <Text style={{ fontWeight: "600", marginBottom: 8 }}>
             Date (AAAA-MM-JJ)
           </Text>
 
@@ -573,12 +418,7 @@ export default function EditCourseScreen() {
         </View>
 
         <View className="mt-5">
-          <Text
-            style={{
-              fontWeight: "600",
-              marginBottom: 8,
-            }}
-          >
+          <Text style={{ fontWeight: "600", marginBottom: 8 }}>
             Heure (HH:MM)
           </Text>
 
@@ -591,32 +431,20 @@ export default function EditCourseScreen() {
         </View>
 
         <View className="mt-5">
-          <Text
-            style={{
-              fontWeight: "600",
-              marginBottom: 8,
-            }}
-          >
+          <Text style={{ fontWeight: "600", marginBottom: 8 }}>
             Durée en minutes
           </Text>
 
           <TextInput
             value={durationMinutes}
-            onChangeText={
-              setDurationMinutes
-            }
+            onChangeText={setDurationMinutes}
             keyboardType="number-pad"
             className="rounded-xl border border-neutral-300 px-4 py-4"
           />
         </View>
 
         <View className="mt-5">
-          <Text
-            style={{
-              fontWeight: "600",
-              marginBottom: 8,
-            }}
-          >
+          <Text style={{ fontWeight: "600", marginBottom: 8 }}>
             Prix réduit en euros
           </Text>
 
@@ -629,12 +457,7 @@ export default function EditCourseScreen() {
         </View>
 
         <View className="mt-5">
-          <Text
-            style={{
-              fontWeight: "600",
-              marginBottom: 8,
-            }}
-          >
+          <Text style={{ fontWeight: "600", marginBottom: 8 }}>
             Prix initial en euros (optionnel)
           </Text>
 
@@ -648,12 +471,7 @@ export default function EditCourseScreen() {
         </View>
 
         <View className="mt-5">
-          <Text
-            style={{
-              fontWeight: "600",
-              marginBottom: 8,
-            }}
-          >
+          <Text style={{ fontWeight: "600", marginBottom: 8 }}>
             Capacité
           </Text>
 
@@ -673,12 +491,7 @@ export default function EditCourseScreen() {
           {saving ? (
             <ActivityIndicator />
           ) : (
-            <Text
-              style={{
-                fontWeight: "700",
-                fontSize: 16,
-              }}
-            >
+            <Text style={{ fontWeight: "700", fontSize: 16 }}>
               Enregistrer les modifications
             </Text>
           )}
@@ -688,17 +501,9 @@ export default function EditCourseScreen() {
           <TouchableOpacity
             className="mt-4 items-center rounded-xl border border-neutral-300 py-4"
             disabled={saving}
-            onPress={() =>
-              changeStatus(
-                "PUBLISHED",
-              )
-            }
+            onPress={() => changeStatus("PUBLISHED")}
           >
-            <Text
-              style={{
-                fontWeight: "700",
-              }}
-            >
+            <Text style={{ fontWeight: "700" }}>
               Publier le cours
             </Text>
           </TouchableOpacity>
@@ -708,18 +513,9 @@ export default function EditCourseScreen() {
           <TouchableOpacity
             className="mt-4 items-center rounded-xl border border-neutral-300 py-4"
             disabled={saving}
-            onPress={() =>
-              changeStatus(
-                "CANCELLED",
-              )
-            }
+            onPress={() => changeStatus("CANCELLED")}
           >
-            <Text
-              style={{
-                color: "#B91C1C",
-                fontWeight: "700",
-              }}
-            >
+            <Text style={{ color: "#B91C1C", fontWeight: "700" }}>
               Annuler le cours
             </Text>
           </TouchableOpacity>
