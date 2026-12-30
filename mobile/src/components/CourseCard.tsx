@@ -8,6 +8,7 @@ import {
 import type { PublicCourse } from "../types/course";
 import {
     formatCourseDate,
+    formatDistanceKm,
     formatPrice,
 } from "../utils/format";
 
@@ -86,6 +87,19 @@ export function CourseCard({
                 {course.studio.city} ·{" "}
                 {formatCourseDate(course.startAt)}
             </Text>
+
+            {course.distanceKm !== undefined ? (
+                <Text
+                    style={{
+                        color: "#111111",
+                        fontSize: 14,
+                        fontWeight: "600",
+                        marginTop: 5,
+                    }}
+                >
+                    À {formatDistanceKm(course.distanceKm)}
+                </Text>
+            ) : null}
 
             <Text
                 style={{

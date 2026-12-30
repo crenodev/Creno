@@ -17,6 +17,7 @@ export type PublicCourse = {
   priceCents: number;
   capacity: number;
   availablePlaces: number;
+  distanceKm?: number;
   status: "PUBLISHED";
   createdAt: string;
   updatedAt: string;

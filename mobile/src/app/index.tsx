@@ -1,5 +1,10 @@
 import { StatusBar } from "expo-status-bar";
-import { useCallback, useEffect, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   ActivityIndicator,
   FlatList,
@@ -15,6 +20,7 @@ import { LocationBanner } from "../components/LocationBanner";
 import { apiFetch } from "../services/api";
 import { router } from "expo-router";
 import { useAuth } from "../contexts/AuthContext";
+import { useUserLocation } from "../contexts/LocationContext";
 import type {
   CoursesResponse,
   PublicCourse,
@@ -23,6 +29,12 @@ import type {
 export default function HomeScreen() {
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
+  const { coordinates } = useUserLocation();
+
+  const latitude = coordinates?.latitude ?? null;
+  const longitude = coordinates?.longitude ?? null;
+  const hasPosition =
+    latitude !== null && longitude !== null;
 
   const [courses, setCourses] = useState<
     PublicCourse[]
@@ -37,8 +49,12 @@ export default function HomeScreen() {
     string | null
   >(null);
 
+  const requestIdRef = useRef(0);
+
   const loadCourses = useCallback(
     async (isRefresh = false) => {
+      const requestId = ++requestIdRef.current;
+
       try {
         if (isRefresh) {
           setRefreshing(true);
@@ -48,24 +64,50 @@ export default function HomeScreen() {
 
         setError(null);
 
+        const query =
+          latitude !== null &&
+          longitude !== null
+            ? `?lat=${encodeURIComponent(
+                latitude,
+              )}&lng=${encodeURIComponent(
+                longitude,
+              )}`
+            : "";
+
         const data =
           await apiFetch<CoursesResponse>(
-            "/courses",
+            `/courses${query}`,
           );
+
+        if (
+          requestId !== requestIdRef.current
+        ) {
+          return;
+        }
 
         setCourses(data.courses);
       } catch (err) {
+        if (
+          requestId !== requestIdRef.current
+        ) {
+          return;
+        }
+
         setError(
           err instanceof Error
             ? err.message
             : "Impossible de charger les cours.",
         );
       } finally {
-        setLoading(false);
-        setRefreshing(false);
+        if (
+          requestId === requestIdRef.current
+        ) {
+          setLoading(false);
+          setRefreshing(false);
+        }
       }
     },
-    [],
+    [latitude, longitude],
   );
 
   useEffect(() => {
@@ -223,7 +265,9 @@ export default function HomeScreen() {
                   fontWeight: "700",
                 }}
               >
-                Aucun cours disponible
+                {hasPosition
+                  ? "Aucun cours à proximité"
+                  : "Aucun cours disponible"}
               </Text>
 
               <Text
@@ -234,8 +278,9 @@ export default function HomeScreen() {
                   textAlign: "center",
                 }}
               >
-                Les prochains créneaux
-                apparaîtront ici.
+                {hasPosition
+                  ? "Aucun cours trouvé autour de votre position."
+                  : "Les prochains créneaux apparaîtront ici."}
               </Text>
             </View>
           }

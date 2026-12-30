@@ -4,6 +4,11 @@ export type UserCoordinates = {
   accuracy: number | null;
 };
 
+export type GeocodedLocation = {
+  latitude: number;
+  longitude: number;
+};
+
 export type LocationPermissionStatus =
   | "undetermined"
   | "granted"
@@ -35,6 +40,12 @@ export type GeocodingStatus =
   | "empty"
   | "error";
 
+export type ManualCityStatus =
+  | "idle"
+  | "loading"
+  | "success"
+  | "error";
+
 export type UserLocationState = {
   status: UserLocationStatus;
   permissionStatus: LocationPermissionStatus;
@@ -44,5 +55,8 @@ export type UserLocationState = {
   place: ReverseGeocodedPlace | null;
   geocodingStatus: GeocodingStatus;
   manualCity: string | null;
+  manualCityCoordinates: UserCoordinates | null;
+  manualCityStatus: ManualCityStatus;
+  manualCityError: string | null;
   errorMessage: string | null;
 };

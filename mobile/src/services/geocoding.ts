@@ -1,5 +1,6 @@
 import { apiFetch } from "./api";
 import type {
+  GeocodedLocation,
   ReverseGeocodedPlace,
   UserCoordinates,
 } from "../types/location";
@@ -18,13 +19,24 @@ type CacheEntry = {
   expiresAt: number;
 };
 
+type CityCacheEntry = {
+  location: GeocodedLocation | null;
+  expiresAt: number;
+};
+
 type ReverseGeocodeResponse = {
   place: ReverseGeocodedPlace | null;
+};
+
+type GeocodeCityResponse = {
+  location: GeocodedLocation | null;
 };
 
 // Cache mémoire de session uniquement : aucune persistance
 // de la position ou du contexte géographique.
 const cache = new Map<string, CacheEntry>();
+
+const cityCache = new Map<string, CityCacheEntry>();
 
 function roundCoordinate(value: number): number {
   const factor = 10 ** COORDINATE_PRECISION;
@@ -66,8 +78,37 @@ function setCacheEntry(
   });
 }
 
+function normalizeCity(city: string): string {
+  return city.trim().toLowerCase().replace(/\s+/g, " ");
+}
+
+function setCityCacheEntry(
+  key: string,
+  location: GeocodedLocation | null,
+) {
+  if (cityCache.has(key)) {
+    cityCache.delete(key);
+  }
+
+  while (cityCache.size >= CACHE_MAX_ENTRIES) {
+    const oldestKey = cityCache.keys().next().value;
+
+    if (oldestKey === undefined) {
+      break;
+    }
+
+    cityCache.delete(oldestKey);
+  }
+
+  cityCache.set(key, {
+    location,
+    expiresAt: Date.now() + CACHE_TTL_MS,
+  });
+}
+
 export function clearGeocodingCache() {
   cache.clear();
+  cityCache.clear();
 }
 
 export async function reverseGeocodeUserPosition(
@@ -116,6 +157,50 @@ export async function reverseGeocodeUserPosition(
     setCacheEntry(key, place);
 
     return place;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function geocodeCity(
+  city: string,
+): Promise<GeocodedLocation | null> {
+  const trimmedCity = city.trim();
+  const key = normalizeCity(trimmedCity);
+  const now = Date.now();
+  const cached = cityCache.get(key);
+
+  if (cached) {
+    if (cached.expiresAt > now) {
+      return cached.location;
+    }
+
+    cityCache.delete(key);
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(
+    () => controller.abort(),
+    GEOCODING_TIMEOUT_MS,
+  );
+
+  try {
+    const data = await apiFetch<GeocodeCityResponse>(
+      "/geocoding/city",
+      {
+        method: "POST",
+        signal: controller.signal,
+        body: JSON.stringify({
+          city: trimmedCity,
+        }),
+      },
+    );
+
+    const location = data.location ?? null;
+
+    setCityCacheEntry(key, location);
+
+    return location;
   } finally {
     clearTimeout(timer);
   }

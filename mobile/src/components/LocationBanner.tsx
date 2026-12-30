@@ -12,6 +12,7 @@ import { useUserLocation } from "../contexts/LocationContext";
 import { getLocationTimeoutMs } from "../services/location";
 import type {
   GeocodingStatus,
+  ManualCityStatus,
   ReverseGeocodedPlace,
   UserLocationStatus,
 } from "../types/location";
@@ -22,6 +23,8 @@ export function LocationBanner() {
     place,
     geocodingStatus,
     manualCity,
+    manualCityStatus,
+    manualCityError,
     errorMessage,
     retry,
     openSettings,
@@ -104,7 +107,11 @@ export function LocationBanner() {
     );
   }
 
-  if (status === "loading") {
+  const isCityLookupLoading =
+    status !== "loading" &&
+    manualCityStatus === "loading";
+
+  if (status === "loading" || isCityLookupLoading) {
     return (
       <View className="mx-6 mb-4 flex-row items-center justify-between rounded-2xl bg-neutral-100 px-4 py-3">
         <View className="flex-1 flex-row items-center pr-3">
@@ -120,7 +127,9 @@ export function LocationBanner() {
               marginLeft: 10,
             }}
           >
-            Recherche de votre position…
+            {isCityLookupLoading
+              ? `Recherche de la ville « ${manualCity} »…`
+              : "Recherche de votre position…"}
           </Text>
         </View>
 
@@ -147,6 +156,8 @@ export function LocationBanner() {
   if (status === "success") {
     const successCopy = getSuccessCopy(
       manualCity,
+      manualCityStatus,
+      manualCityError,
       place,
       geocodingStatus,
     );
@@ -251,6 +262,10 @@ export function LocationBanner() {
     errorMessage,
   );
 
+  const manualCityFailed =
+    manualCity !== null &&
+    manualCityStatus === "error";
+
   return (
     <View className="mx-6 mb-4 rounded-2xl bg-neutral-100 px-4 py-4">
       <Text
@@ -261,7 +276,9 @@ export function LocationBanner() {
         }}
       >
         {manualCity
-          ? `Autour de ${manualCity}`
+          ? manualCityFailed
+            ? "Ville introuvable"
+            : `Autour de ${manualCity}`
           : failureCopy.title}
       </Text>
 
@@ -274,7 +291,10 @@ export function LocationBanner() {
         }}
       >
         {manualCity
-          ? "Ville de repli utilisée pour cette session. Vous pouvez aussi réessayer la localisation."
+          ? manualCityFailed
+            ? manualCityError ??
+              `Aucune ville trouvée pour « ${manualCity} ».`
+            : "Ville de repli utilisée pour cette session. Vous pouvez aussi réessayer la localisation."
           : failureCopy.description}
       </Text>
 
@@ -450,10 +470,21 @@ function ManualCityForm({
 
 function getSuccessCopy(
   manualCity: string | null,
+  manualCityStatus: ManualCityStatus,
+  manualCityError: string | null,
   place: ReverseGeocodedPlace | null,
   geocodingStatus: GeocodingStatus,
 ): { title: string; description: string } {
   if (manualCity) {
+    if (manualCityStatus === "error") {
+      return {
+        title: "Ville introuvable",
+        description:
+          manualCityError ??
+          `Aucune ville trouvée pour « ${manualCity} ».`,
+      };
+    }
+
     return {
       title: `Autour de ${manualCity}`,
       description:

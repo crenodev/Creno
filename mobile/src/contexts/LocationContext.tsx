@@ -8,13 +8,18 @@ import {
   type ReactNode,
 } from "react";
 
-import { reverseGeocodeUserPosition } from "../services/geocoding";
+import { ApiError } from "../services/api";
+import {
+  geocodeCity,
+  reverseGeocodeUserPosition,
+} from "../services/geocoding";
 import {
   acquireUserLocation,
   openLocationSettings,
 } from "../services/location";
 import type {
   GeocodingStatus,
+  ManualCityStatus,
   ReverseGeocodedPlace,
   UserCoordinates,
   UserLocationState,
@@ -30,6 +35,8 @@ type LocationContextValue = {
   place: ReverseGeocodedPlace | null;
   geocodingStatus: GeocodingStatus;
   manualCity: string | null;
+  manualCityStatus: ManualCityStatus;
+  manualCityError: string | null;
   errorMessage: string | null;
   isLoading: boolean;
   retry: () => Promise<void>;
@@ -61,6 +68,9 @@ export function LocationProvider({
       place: null,
       geocodingStatus: "idle",
       manualCity: null,
+      manualCityCoordinates: null,
+      manualCityStatus: "idle",
+      manualCityError: null,
       errorMessage: null,
     });
 
@@ -69,6 +79,7 @@ export function LocationProvider({
   const activeAcquisitionIdRef = useRef(0);
   const acquisitionRequestIdRef = useRef(0);
   const geocodingRequestIdRef = useRef(0);
+  const cityRequestIdRef = useRef(0);
 
   const resolveGeographicContext = useCallback(
     async (coordinates: UserCoordinates) => {
@@ -156,12 +167,18 @@ export function LocationProvider({
           // La dernière position connue est affichée
           // immédiatement pendant que la position fraîche
           // est recherchée.
+          cityRequestIdRef.current += 1;
+
           setState((previous) => ({
             ...previous,
             status: "success",
             permissionStatus: "granted",
             coordinates,
             source: "lastKnown",
+            manualCity: null,
+            manualCityCoordinates: null,
+            manualCityStatus: "idle",
+            manualCityError: null,
             errorMessage: null,
           }));
 
@@ -175,12 +192,18 @@ export function LocationProvider({
             return;
           }
 
+          cityRequestIdRef.current += 1;
+
           setState((previous) => ({
             ...previous,
             status: "success",
             permissionStatus: "granted",
             coordinates,
             source: "current",
+            manualCity: null,
+            manualCityCoordinates: null,
+            manualCityStatus: "idle",
+            manualCityError: null,
             errorMessage: null,
           }));
 
@@ -197,6 +220,8 @@ export function LocationProvider({
 
       switch (result.kind) {
         case "success":
+          cityRequestIdRef.current += 1;
+
           setState((previous) => ({
             ...previous,
             status: "success",
@@ -204,6 +229,10 @@ export function LocationProvider({
             canAskAgain: result.canAskAgain,
             coordinates: result.coordinates,
             source: result.source,
+            manualCity: null,
+            manualCityCoordinates: null,
+            manualCityStatus: "idle",
+            manualCityError: null,
             errorMessage: null,
           }));
 
@@ -300,27 +329,98 @@ export function LocationProvider({
       return;
     }
 
+    const requestId = ++cityRequestIdRef.current;
+
+    if (trimmed.length < 2 || trimmed.length > 100) {
+      setState((previous) => ({
+        ...previous,
+        manualCity: trimmed,
+        manualCityCoordinates: null,
+        manualCityStatus: "error",
+        manualCityError:
+          trimmed.length < 2
+            ? "Le nom de la ville est trop court."
+            : "Le nom de la ville est trop long.",
+      }));
+      return;
+    }
+
     setState((previous) => ({
       ...previous,
       manualCity: trimmed,
+      manualCityCoordinates: null,
+      manualCityStatus: "loading",
+      manualCityError: null,
     }));
+
+    void (async () => {
+      try {
+        const location = await geocodeCity(trimmed);
+
+        if (requestId !== cityRequestIdRef.current) {
+          return;
+        }
+
+        if (!location) {
+          setState((previous) => ({
+            ...previous,
+            manualCityCoordinates: null,
+            manualCityStatus: "error",
+            manualCityError:
+              `Aucune ville trouvée pour « ${trimmed} ».`,
+          }));
+          return;
+        }
+
+        setState((previous) => ({
+          ...previous,
+          manualCityCoordinates: {
+            latitude: location.latitude,
+            longitude: location.longitude,
+            accuracy: null,
+          },
+          manualCityStatus: "success",
+          manualCityError: null,
+        }));
+      } catch (error) {
+        if (requestId !== cityRequestIdRef.current) {
+          return;
+        }
+
+        setState((previous) => ({
+          ...previous,
+          manualCityCoordinates: null,
+          manualCityStatus: "error",
+          manualCityError:
+            error instanceof ApiError
+              ? error.message
+              : "Impossible de rechercher cette ville pour le moment.",
+        }));
+      }
+    })();
   }, []);
 
   const clearManualCity = useCallback(() => {
+    cityRequestIdRef.current += 1;
+
     setState((previous) => ({
       ...previous,
       manualCity: null,
+      manualCityCoordinates: null,
+      manualCityStatus: "idle",
+      manualCityError: null,
     }));
   }, []);
 
   const skipLocation = useCallback(() => {
-    // Invalide une acquisition ou un géocodage en cours et
-    // libère immédiatement la place pour une nouvelle demande.
+    // Invalide une acquisition, un géocodage ou une recherche
+    // de ville en cours et libère la place pour une nouvelle demande.
     acquisitionRequestIdRef.current += 1;
     activeAcquisitionIdRef.current = 0;
     inFlightRef.current = false;
     pendingRestartRef.current = false;
     geocodingRequestIdRef.current += 1;
+    cityRequestIdRef.current += 1;
 
     setState((previous) => ({
       ...previous,
@@ -330,9 +430,19 @@ export function LocationProvider({
       place: null,
       geocodingStatus: "idle",
       manualCity: null,
+      manualCityCoordinates: null,
+      manualCityStatus: "idle",
+      manualCityError: null,
       errorMessage: null,
     }));
   }, []);
+
+  const effectiveCoordinates: UserCoordinates | null =
+    state.manualCity !== null
+      ? state.manualCityStatus === "success"
+        ? state.manualCityCoordinates
+        : null
+      : state.coordinates;
 
   return (
     <LocationContext.Provider
@@ -340,11 +450,13 @@ export function LocationProvider({
         status: state.status,
         permissionStatus: state.permissionStatus,
         canAskAgain: state.canAskAgain,
-        coordinates: state.coordinates,
+        coordinates: effectiveCoordinates,
         source: state.source,
         place: state.place,
         geocodingStatus: state.geocodingStatus,
         manualCity: state.manualCity,
+        manualCityStatus: state.manualCityStatus,
+        manualCityError: state.manualCityError,
         errorMessage: state.errorMessage,
         isLoading: state.status === "loading",
         retry,

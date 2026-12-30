@@ -20,3 +20,17 @@ export function formatCourseDate(
     minute: "2-digit",
   }).format(date);
 }
+
+export function formatDistanceKm(
+  distanceKm: number,
+): string {
+  const meters = Math.round(distanceKm * 1000);
+
+  if (meters < 1000) {
+    return `${meters} m`;
+  }
+
+  return `${new Intl.NumberFormat("fr-FR", {
+    maximumFractionDigits: 1,
+  }).format(distanceKm)} km`;
+}
